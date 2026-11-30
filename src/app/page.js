@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, Package } from "lucide-react";
 import {
-  DEFAULT_CATEGORIES,
   DEFAULT_PRODUCTS,
   SHOP_INFO,
   filterAndSortProducts,
@@ -14,14 +13,12 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import { CollectionCard } from "@/components/collection/CollectionCard";
 import { ProductCard } from "@/components/product/ProductCard";
 
 export default function HomePage() {
   const products = filterAndSortProducts(DEFAULT_PRODUCTS, {
     sort: "CREATED_AT",
   }).slice(0, 12);
-  const categories = DEFAULT_CATEGORIES;
 
   return (
     <div className="flex flex-col">
@@ -45,16 +42,6 @@ export default function HomePage() {
               >
                 Browse All Products
                 <ArrowRight className="size-4" />
-              </Link>
-              <Link
-                href="/collections"
-                className={buttonVariants({
-                  variant: "outline",
-                  size: "lg",
-                  className: "gap-2 px-6",
-                })}
-              >
-                Explore Collections
               </Link>
             </div>
           </div>
@@ -109,37 +96,6 @@ export default function HomePage() {
           </Empty>
         )}
       </section>
-
-      {/* Curated Collections */}
-      {categories.length > 0 && (
-        <section className="storefront-container border-t border-border pb-16 pt-12">
-          <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-            <div className="space-y-1">
-              <p className="storefront-kicker">Browse By Category</p>
-              <h2 className="storefront-heading text-2xl font-semibold sm:text-3xl">
-                Collections
-              </h2>
-            </div>
-            <Link
-              href="/collections"
-              className={buttonVariants({
-                variant: "outline",
-                size: "sm",
-                className: "gap-1.5 self-start sm:self-auto",
-              })}
-            >
-              View All Collections
-              <ArrowRight className="size-4" />
-            </Link>
-          </div>
-
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {categories.map((collection) => (
-              <CollectionCard key={collection.id} collection={collection} />
-            ))}
-          </div>
-        </section>
-      )}
     </div>
   );
 }

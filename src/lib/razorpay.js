@@ -2,7 +2,7 @@ import "server-only";
 import crypto from "node:crypto";
 import Razorpay from "razorpay";
 
-const PROCESSED_STORE_KEY = "__kansoVerifiedRazorpayStore";
+const PROCESSED_STORE_KEY = "__shopVerifiedRazorpayStore";
 
 function getProcessedStore() {
   if (!globalThis[PROCESSED_STORE_KEY]) {

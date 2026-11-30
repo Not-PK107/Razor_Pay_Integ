@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Separator } from "@/components/ui/separator";
 
 export function SiteFooter({
-  shopName = "Kanso Storefront",
+  shopName = "Shop",
   shopDescription = "",
 }) {
   return (
@@ -46,14 +46,6 @@ export function SiteFooter({
               </li>
               <li>
                 <Link
-                  href="/collections"
-                  className="text-muted-foreground transition-colors hover:text-foreground"
-                >
-                  Collections
-                </Link>
-              </li>
-              <li>
-                <Link
                   href="/wishlist"
                   className="text-muted-foreground transition-colors hover:text-foreground"
                 >
@@ -64,14 +56,14 @@ export function SiteFooter({
           </div>
 
           <div className="space-y-3 md:col-span-3">
-            <h3 className="storefront-kicker">Account &amp; Sort</h3>
+            <h3 className="storefront-kicker">Sort By</h3>
             <ul className="space-y-2 text-sm">
               <li>
                 <Link
-                  href="/orders"
+                  href="/products?sort=CREATED_AT"
                   className="text-muted-foreground transition-colors hover:text-foreground"
                 >
-                  Order History
+                  Latest Releases
                 </Link>
               </li>
               <li>

@@ -1,7 +1,7 @@
 export const STORE_CURRENCY = "INR";
 
 export const SHOP_INFO = {
-  name: "Kanso Storefront",
+  name: "Shop",
   description:
     "Curated everyday hardware, carry goods, and homeware designed for calm daily rituals — with instant Razorpay checkout.",
 };
@@ -87,31 +87,31 @@ function money(amount) {
 export const DEFAULT_PRODUCTS = [
   {
     id: "prod_studio_anc_headphones",
-    handle: "kanso-studio-anc-headphones",
-    title: "Kanso Studio ANC Headphones",
+    handle: "studio-anc-headphones",
+    title: "Studio ANC Headphones",
     description:
       "Custom 40mm beryllium-coated drivers paired with adaptive hybrid noise cancellation and 45 hours of battery life. Memory-foam ear cushions wrapped in breathable vegan leather deliver all-day listening comfort.",
     availableForSale: true,
     productType: "Audio",
-    vendor: "Kanso Audio",
+    vendor: "Studio Audio",
     tags: ["wireless", "anc", "bluetooth", "featured"],
     categoryHandles: ["audio-tech"],
     createdAt: "2026-10-18T10:00:00Z",
     bestsellerScore: 98,
     seo: {
-      title: "Kanso Studio ANC Headphones",
+      title: "Studio ANC Headphones",
       description: "Wireless adaptive noise-cancelling over-ear headphones.",
     },
     featuredImage: {
       url: "/images/products/studio-headphones.jpg",
-      altText: "Kanso Studio ANC Headphones in Matte Black",
+      altText: "Studio ANC Headphones in Matte Black",
       width: 900,
       height: 1200,
     },
     images: [
       {
         url: "/images/products/studio-headphones.jpg",
-        altText: "Kanso Studio ANC Headphones three-quarter view",
+        altText: "Studio ANC Headphones three-quarter view",
         width: 900,
         height: 1200,
       },
@@ -141,7 +141,7 @@ export const DEFAULT_PRODUCTS = [
         compareAtPrice: money(15999),
         image: {
           url: "/images/products/studio-headphones.jpg",
-          altText: "Kanso Studio ANC Headphones Matte Black",
+          altText: "Studio ANC Headphones Matte Black",
           width: 900,
           height: 1200,
         },
@@ -155,7 +155,7 @@ export const DEFAULT_PRODUCTS = [
         compareAtPrice: money(15999),
         image: {
           url: "/images/products/studio-headphones.jpg",
-          altText: "Kanso Studio ANC Headphones Warm Graphite",
+          altText: "Studio ANC Headphones Warm Graphite",
           width: 900,
           height: 1200,
         },
@@ -494,31 +494,31 @@ export const DEFAULT_PRODUCTS = [
   },
   {
     id: "prod_travel_tumbler",
-    handle: "kanso-vacuum-insulated-tumbler",
-    title: "Kanso Vacuum Insulated Tumbler",
+    handle: "vacuum-insulated-tumbler",
+    title: "Vacuum Insulated Tumbler",
     description:
       "Double-wall 18/8 stainless steel tumbler with a ceramic interior lining that preserves pure coffee and tea flavor without metallic aftertaste. Leak-proof 360-degree sip lid fits standard cup holders.",
     availableForSale: true,
     productType: "Drinkware",
-    vendor: "Kanso Living",
+    vendor: "Everyday Living",
     tags: ["tumbler", "insulated", "coffee", "travel"],
     categoryHandles: ["home-living", "carry-travel"],
     createdAt: "2026-10-08T10:00:00Z",
     bestsellerScore: 92,
     seo: {
-      title: "Kanso Vacuum Insulated Tumbler",
+      title: "Vacuum Insulated Tumbler",
       description: "Ceramic-lined double-wall insulated travel tumbler.",
     },
     featuredImage: {
       url: "/images/products/travel-tumbler.jpg",
-      altText: "Kanso Vacuum Insulated Tumbler in Forest Olive",
+      altText: "Vacuum Insulated Tumbler in Forest Olive",
       width: 900,
       height: 1200,
     },
     images: [
       {
         url: "/images/products/travel-tumbler.jpg",
-        altText: "Kanso Vacuum Insulated Tumbler",
+        altText: "Vacuum Insulated Tumbler",
         width: 900,
         height: 1200,
       },
@@ -548,7 +548,7 @@ export const DEFAULT_PRODUCTS = [
         compareAtPrice: money(1899),
         image: {
           url: "/images/products/travel-tumbler.jpg",
-          altText: "Kanso Vacuum Insulated Tumbler 350ml",
+          altText: "Vacuum Insulated Tumbler 350ml",
           width: 900,
           height: 1200,
         },
@@ -562,7 +562,7 @@ export const DEFAULT_PRODUCTS = [
         compareAtPrice: money(2199),
         image: {
           url: "/images/products/travel-tumbler.jpg",
-          altText: "Kanso Vacuum Insulated Tumbler 470ml",
+          altText: "Vacuum Insulated Tumbler 470ml",
           width: 900,
           height: 1200,
         },
@@ -581,7 +581,7 @@ export const DEFAULT_PRODUCTS = [
       "Weighted brushed aluminum Qi2 magnetic charging stand that powers your phone at 15W and earbuds simultaneously. Micro-suction base stays firmly planted for effortless one-handed detachment.",
     availableForSale: true,
     productType: "Tech",
-    vendor: "Kanso Audio",
+    vendor: "Studio Audio",
     tags: ["charger", "wireless", "qi2", "aluminum"],
     categoryHandles: ["audio-tech", "workspace"],
     createdAt: "2026-10-06T10:00:00Z",

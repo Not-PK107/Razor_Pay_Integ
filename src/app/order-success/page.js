@@ -57,19 +57,19 @@ function OrderSuccessContent() {
             </EmptyMedia>
             <EmptyTitle>Verified order not found</EmptyTitle>
             <EmptyDescription>
-              We couldn&apos;t locate this order in your browser&apos;s verified
-              order history.
+              We couldn&apos;t locate this order in your current session.
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent className="flex-row gap-3">
-            <Link href="/orders" className={buttonVariants()}>
-              View Order History
+            <Link href="/products" className={buttonVariants()}>
+              Continue Shopping
+              <ArrowRight className="size-4" />
             </Link>
             <Link
-              href="/products"
+              href="/"
               className={buttonVariants({ variant: "outline" })}
             >
-              Continue Shopping
+              Return Home
             </Link>
           </EmptyContent>
         </Empty>
@@ -223,10 +223,10 @@ function OrderSuccessContent() {
             </div>
             <div className="flex flex-wrap gap-3">
               <Link
-                href="/orders"
+                href="/"
                 className={buttonVariants({ variant: "outline" })}
               >
-                View Order History
+                Return Home
               </Link>
               <Link href="/products" className={buttonVariants()}>
                 Continue Shopping

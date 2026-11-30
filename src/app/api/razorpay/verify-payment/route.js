@@ -140,7 +140,7 @@ export async function POST(request) {
 
     const verifiedOrder = {
       id: `ord_${razorpayOrderId}`,
-      orderNumber: `KNS-${shortSuffix}`,
+      orderNumber: `ORD-${shortSuffix}`,
       razorpayOrderId,
       razorpayPaymentId,
       paymentMethod: payment.method || "razorpay",

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Heart, Menu, PackageCheck, Search, ShoppingBag } from "lucide-react";
+import { Heart, Menu, Search, ShoppingBag } from "lucide-react";
 import { useCart } from "@/components/cart/CartProvider";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -26,7 +26,7 @@ import {
 } from "@/components/ui/sheet";
 import { cn } from "cn";
 
-export function SiteHeader({ shopName = "Kanso Storefront" }) {
+export function SiteHeader({ shopName = "Shop" }) {
   const pathname = usePathname();
   const router = useRouter();
   const { totalQuantity, wishlistCount, openCart } = useCart();
@@ -38,8 +38,6 @@ export function SiteHeader({ shopName = "Kanso Storefront" }) {
   const navLinks = [
     { href: "/", label: "Home" },
     { href: "/products", label: "All Products" },
-    { href: "/collections", label: "Collections" },
-    { href: "/orders", label: "Orders" },
   ];
 
   function handleSearchSubmit(event) {
@@ -195,7 +193,7 @@ export function SiteHeader({ shopName = "Kanso Storefront" }) {
           })}
         </nav>
 
-        {/* Right: Search Dialog + Wishlist + Orders shortcut + Cart Trigger */}
+        {/* Right: Search Dialog + Wishlist + Cart Trigger */}
         <div className="flex items-center gap-2">
           <Dialog open={searchOpen} onOpenChange={setSearchOpen}>
             <DialogTrigger
@@ -247,18 +245,6 @@ export function SiteHeader({ shopName = "Kanso Storefront" }) {
                 {wishlistCount}
               </Badge>
             )}
-          </Link>
-
-          <Link
-            href="/orders"
-            aria-label="Order history"
-            className={buttonVariants({
-              variant: pathname?.startsWith("/orders") ? "secondary" : "ghost",
-              size: "icon",
-              className: "hidden sm:inline-flex lg:hidden",
-            })}
-          >
-            <PackageCheck className="size-4" />
           </Link>
 
           <Button

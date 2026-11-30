@@ -1,8 +1,8 @@
-# Kanso Storefront
+# Shop
 
 **A modern Next.js e-commerce storefront with server-verified Razorpay checkout and shadcn/ui.**
 
-Kanso Storefront is a full-stack e-commerce application built with the Next.js App Router, React 19, Tailwind CSS v4, Base UI / shadcn/ui, and the official Razorpay Node.js SDK. It pairs a minimal, responsive storefront UI with authoritative server-side cart pricing and HMAC SHA256 payment verification.
+Shop is a full-stack e-commerce application built with the Next.js App Router, React 19, Tailwind CSS v4, Base UI / shadcn/ui, and the official Razorpay Node.js SDK. It pairs a minimal, responsive storefront UI with authoritative server-side cart pricing and HMAC SHA256 payment verification.
 
 [![Next.js](https://img.shields.io/badge/Next.js-16.4.6-000000?style=flat&logo=nextdotjs&logoColor=white)](https://nextjs.org/)
 [![React](https://img.shields.io/badge/React-19.3.0-149ECA?style=flat&logo=react&logoColor=white)](https://react.dev/)
@@ -30,8 +30,8 @@ Kanso Storefront is a full-stack e-commerce application built with the Next.js A
 
 ## Architecture Overview
 
-- **Next.js App Router (`src/app/`):** Renders the storefront pages (`/` home, `/products`, `/products/[handle]`, `/collections`, `/collections/[handle]`, `/wishlist`, `/checkout`, `/order-success`, `/orders`) and hosts the server-only Razorpay API routes.
-- **Catalog & Authoritative Pricing (`src/lib/catalog.js`, `src/lib/pricing.js`):** Defines the curated INR catalog (8 multi-variant products across 4 collections) and computes line totals, shipping thresholds (`₹99` standard shipping, free at `₹999+`), and payable amounts in paise on both client preview and server.
+- **Next.js App Router (`src/app/`):** Renders the storefront pages (`/` home, `/products`, `/products/[handle]`, `/wishlist`, `/checkout`, `/order-success`) and hosts the server-only Razorpay API routes.
+- **Catalog & Authoritative Pricing (`src/lib/catalog.js`, `src/lib/pricing.js`):** Defines the curated INR catalog (8 multi-variant products across 4 categories) and computes line totals, shipping thresholds (`₹99` standard shipping, free at `₹999+`), and payable amounts in paise on both client preview and server.
 - **Session State (`src/components/cart/CartProvider.jsx`):** Manages cart items, quantities, slide-over shopping bag (`CartDrawer`), wishlist, and verified order receipts in React context across client-side navigation. Full page refreshes reset session state cleanly (`localStorage` keys are cleared on mount).
 - **Razorpay Server Integration (`src/lib/razorpay.js`):** Uses `server-only`, the `razorpay` Node.js SDK, `crypto.timingSafeEqual` HMAC SHA256 verification, signed order integrity tokens, and an in-memory processed payment/order registry to prevent tampered amounts and duplicate submissions.
 
@@ -43,7 +43,6 @@ Kanso Storefront is a full-stack e-commerce application built with the Next.js A
 - [Razorpay Node.js SDK & Orders API](https://razorpay.com/docs/payments/server-integration/nodejs/payment-gateway/build-integration/)
 - [Razorpay Payment Signature Verification](https://razorpay.com/docs/payments/server-integration/nodejs/payment-gateway/build-integration/#step-4-verify-payment-signature)
 - [shadcn/ui Documentation](https://ui.shadcn.com/docs)
-- [Zoho Catalyst Slate Console](https://console.catalyst.zoho.in/baas/60092590338/project/89157000000154002/Development#/slate/app/new?service=github)
 
 ---
 
@@ -104,18 +103,17 @@ npm run start
 ## Key Features
 
 ### Storefront & Discovery
-- **Homepage (`/`):** Store hero banner, 4-column `Latest Products` showcase, and curated `Collections` grid.
+- **Homepage (`/`):** Store hero banner and 4-column `Latest Products` showcase.
 - **Product Catalogue (`/products`):** Real-time category filtering (`Audio & Tech`, `Desk & Workspace`, `Carry & Travel`, `Home & Living`), keyword search (`?q=`), sorting (`Newest`, `Best Selling`, `Price: Low to High`, `Price: High to Low`, `Title: A–Z`), and pagination.
-- **Collection Pages (`/collections`, `/collections/[handle]`):** Dedicated category landing pages with breadcrumb navigation and collection-level sorting.
 - **Product Detail Pages (`/products/[handle]`):** Multi-image gallery (`ProductGallery`), variant/option selector (`ToggleGroup`), stock badges, quantity stepper, wishlist toggle, and category-matched `You May Also Like` recommendations.
 
 ### Shopping Bag & Wishlist
 - **Slide-Over Bag (`CartDrawer`):** Accessible from the sticky header (`SiteHeader`), with live item counts, quantity steppers (`1–99`), item removal, free-shipping progress (`₹999` threshold), and checkout link.
 - **Wishlist (`/wishlist`):** One-click save/remove from product cards (`ProductCard`) and detail pages (`ProductDetailsClient`).
 
-### Checkout & Verified Orders
+### Checkout & Order Confirmation
 - **Checkout (`/checkout`):** Validated contact and shipping address form, itemized order summary, and Razorpay Checkout modal integration (`https://checkout.razorpay.com/v1/checkout.js`) with handling for payment failure and modal dismissal.
-- **Order Confirmation & History (`/order-success`, `/orders`):** Displays server-verified payment references (`razorpayPaymentId`, `razorpayOrderId`), itemized totals, shipping summary, and one-click `Reorder`.
+- **Order Confirmation (`/order-success`):** Displays server-verified payment references (`razorpayPaymentId`, `razorpayOrderId`), itemized totals, and shipping summary.
 
 ---
 
@@ -148,9 +146,7 @@ npm run start
     │   │   ├── create-order/route.js     # Authoritative order creation endpoint
     │   │   └── verify-payment/route.js   # HMAC SHA256 & Razorpay API verification
     │   ├── checkout/page.js              # Shipping form & Razorpay Checkout runner
-    │   ├── collections/                  # Collections index and [handle] pages
     │   ├── order-success/page.js         # Verified order confirmation receipt
-    │   ├── orders/page.js                # Session order history & reorder actions
     │   ├── products/                     # Catalogue index and [handle] detail pages
     │   ├── wishlist/page.js              # Saved wishlist products
     │   ├── globals.css                   # Tailwind v4 theme & storefront tokens
@@ -158,7 +154,6 @@ npm run start
     │   └── page.js                       # Storefront homepage
     ├── components/
     │   ├── cart/                         # CartProvider (store state) & CartDrawer
-    │   ├── collection/                   # CollectionCard
     │   ├── layout/                       # SiteHeader & SiteFooter
     │   ├── product/                      # ProductCard, Gallery, Details, Sort, Wishlist
     │   └── ui/                           # shadcn/ui primitives (@base-ui/react)

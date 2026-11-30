@@ -1,12 +1,12 @@
 import { DEFAULT_CATEGORIES, DEFAULT_PRODUCTS } from "@/lib/catalog";
 
 export const STORAGE_KEYS = {
-  PRODUCTS: "kanso_store_products_v1",
-  CATEGORIES: "kanso_store_categories_v1",
-  CART: "kanso_store_cart_v1",
-  WISHLIST: "kanso_store_wishlist_v1",
-  PREFERENCES: "kanso_store_preferences_v1",
-  ORDERS: "kanso_store_orders_v1",
+  PRODUCTS: "shop_store_products_v1",
+  CATEGORIES: "shop_store_categories_v1",
+  CART: "shop_store_cart_v1",
+  WISHLIST: "shop_store_wishlist_v1",
+  PREFERENCES: "shop_store_preferences_v1",
+  ORDERS: "shop_store_orders_v1",
 };
 
 export const DEFAULT_PREFERENCES = {
