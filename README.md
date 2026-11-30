@@ -175,6 +175,51 @@ npm run start
 
 ---
 
+## Deployment
+
+This application can be deployed using Zoho Catalyst. Depending on the application architecture, you can choose one of the following deployment approaches.
+
+### 1. Deploy using Zoho Catalyst Slate
+
+For the current Next.js application, Zoho Catalyst Slate can be used to deploy the complete project directly from a GitHub repository.
+
+**Steps:**
+
+1. Push the project source code to a GitHub repository.
+2. Log in to the [Zoho Catalyst Console](https://console.catalyst.zoho.in/).
+3. Open your Catalyst project and navigate to Slate.
+4. Choose the option to deploy from a GitHub repository.
+5. Connect your repository and configure the application settings.
+6. Select the appropriate Next.js runtime and configure the build and start commands:
+   - Build: `npm run build`
+   - Start: `npm run start`
+7. Add the required environment variables through the deployment settings.
+8. Start the deployment and monitor the build logs.
+9. Once deployment is successful, access the application through the generated deployment URL.
+
+### 2. Deploy using Zoho Catalyst AppSail (Separate Backend Architecture)
+
+If you choose to separate the frontend and backend into independent applications, Zoho Catalyst AppSail can be used to deploy the backend as a standalone service.
+
+**Steps:**
+
+1. Separate the backend APIs and business logic from the frontend application.
+2. Prepare the backend as an independently runnable application.
+3. Configure the required runtime, dependencies, and startup command.
+4. Install and configure the Zoho Catalyst CLI.
+5. Initialize or associate the backend with your Catalyst project.
+6. Configure the AppSail service and required environment variables.
+7. Deploy the backend using the supported AppSail deployment workflow.
+8. Obtain the deployed backend API URL.
+9. Configure the frontend to communicate with the deployed backend.
+10. Update CORS settings and production environment variables as required.
+
+**Important:** Keep API keys, payment credentials, and other sensitive configuration values in environment variables. Never commit secret credentials to your GitHub repository.
+
+For additional information, refer to the [Zoho Catalyst Documentation](https://docs.catalyst.zoho.com/).
+
+---
+
 ## Troubleshooting
 
 - **`401 Authentication failed` on `/api/razorpay/create-order`:**
