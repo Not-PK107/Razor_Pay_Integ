@@ -47,7 +47,7 @@ Kanso Storefront is a full-stack e-commerce application built with the Next.js A
 - [Razorpay Node.js SDK & Orders API](https://razorpay.com/docs/payments/server-integration/nodejs/payment-gateway/build-integration/)
 - [Razorpay Payment Signature Verification](https://razorpay.com/docs/payments/server-integration/nodejs/payment-gateway/build-integration/#step-4-verify-payment-signature)
 - [shadcn/ui Documentation](https://ui.shadcn.com/docs)
-- [Zoho Catalyst Slate Console](https://console.catalyst.zoho.in/baas/60092590338/project/89157000000044364/Development#/slate/app)
+- [Zoho Catalyst Slate Console](https://console.catalyst.zoho.in/baas/60092590338/project/89157000000154002/Development#/slate/app/new?service=github)
 
 ---
 
