@@ -1,0 +1,285 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { Heart, Menu, PackageCheck, Search, ShoppingBag } from "lucide-react";
+import { useCart } from "@/components/cart/CartProvider";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Separator } from "@/components/ui/separator";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
+import { cn } from "cn";
+
+export function SiteHeader({ shopName = "Kanso Storefront" }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const { totalQuantity, wishlistCount, openCart } = useCart();
+
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const navLinks = [
+    { href: "/", label: "Home" },
+    { href: "/products", label: "All Products" },
+    { href: "/collections", label: "Collections" },
+    { href: "/orders", label: "Orders" },
+  ];
+
+  function handleSearchSubmit(event) {
+    event.preventDefault();
+    const trimmed = searchQuery.trim();
+    setSearchOpen(false);
+    setMobileOpen(false);
+    if (trimmed) {
+      router.push(`/products?q=${encodeURIComponent(trimmed)}`);
+    } else {
+      router.push("/products");
+    }
+  }
+
+  return (
+    <header className="storefront-surface-header sticky top-0 z-40 w-full border-b border-border backdrop-blur-md">
+      <div className="storefront-container flex h-16 items-center justify-between gap-4">
+        {/* Left: Mobile menu + Brand */}
+        <div className="flex items-center gap-3">
+          <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+            <SheetTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="lg:hidden"
+                  aria-label="Open navigation menu"
+                />
+              }
+            >
+              <Menu className="size-5" />
+            </SheetTrigger>
+            <SheetContent side="left" className="w-80 p-0">
+              <SheetHeader className="border-b px-6 py-4 text-left">
+                <SheetTitle className="text-base font-semibold tracking-tight">
+                  {shopName}
+                </SheetTitle>
+              </SheetHeader>
+              <div className="flex flex-col gap-6 p-6">
+                <form onSubmit={handleSearchSubmit} className="relative">
+                  <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    type="search"
+                    placeholder="Search products..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="pl-9"
+                  />
+                </form>
+
+                <nav className="flex flex-col gap-1">
+                  {navLinks.map((item) => {
+                    const isActive =
+                      item.href === "/"
+                        ? pathname === "/"
+                        : pathname?.startsWith(item.href);
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        onClick={() => setMobileOpen(false)}
+                        className={cn(
+                          buttonVariants({
+                            variant: isActive ? "secondary" : "ghost",
+                            className: "w-full justify-start",
+                          })
+                        )}
+                      >
+                        {item.label}
+                      </Link>
+                    );
+                  })}
+                  <Link
+                    href="/wishlist"
+                    onClick={() => setMobileOpen(false)}
+                    className={cn(
+                      buttonVariants({
+                        variant: pathname?.startsWith("/wishlist")
+                          ? "secondary"
+                          : "ghost",
+                        className: "w-full justify-between",
+                      })
+                    )}
+                  >
+                    <span className="flex items-center gap-2">
+                      <Heart className="size-4" />
+                      Wishlist
+                    </span>
+                    {wishlistCount > 0 && (
+                      <Badge variant="secondary" className="tabular-nums">
+                        {wishlistCount}
+                      </Badge>
+                    )}
+                  </Link>
+                </nav>
+
+                <Separator />
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full justify-between"
+                  onClick={() => {
+                    setMobileOpen(false);
+                    openCart();
+                  }}
+                >
+                  <span className="flex items-center gap-2">
+                    <ShoppingBag className="size-4" />
+                    Shopping Bag
+                  </span>
+                  <Badge variant="secondary" className="tabular-nums">
+                    {totalQuantity}
+                  </Badge>
+                </Button>
+              </div>
+            </SheetContent>
+          </Sheet>
+
+          <Link
+            href="/"
+            className="font-heading flex items-center gap-2 text-base font-semibold tracking-tight text-foreground transition-opacity hover:opacity-80"
+          >
+            <span className="flex size-7 items-center justify-center rounded-(--storefront-radius-badge) bg-primary text-xs font-bold text-primary-foreground">
+              {shopName.slice(0, 1).toUpperCase()}
+            </span>
+            <span>{shopName}</span>
+          </Link>
+        </div>
+
+        {/* Center: Desktop Nav */}
+        <nav
+          aria-label="Primary"
+          className="hidden items-center gap-1 lg:flex"
+        >
+          {navLinks.map((item) => {
+            const isActive =
+              item.href === "/"
+                ? pathname === "/"
+                : pathname?.startsWith(item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={buttonVariants({
+                  variant: isActive ? "secondary" : "ghost",
+                  size: "sm",
+                })}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
+
+        {/* Right: Search Dialog + Wishlist + Orders shortcut + Cart Trigger */}
+        <div className="flex items-center gap-2">
+          <Dialog open={searchOpen} onOpenChange={setSearchOpen}>
+            <DialogTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Search catalog"
+                />
+              }
+            >
+              <Search className="size-4" />
+            </DialogTrigger>
+            <DialogContent className="sm:max-w-md">
+              <DialogHeader>
+                <DialogTitle>Search Store</DialogTitle>
+                <DialogDescription>
+                  Find products by title, category, or keyword.
+                </DialogDescription>
+              </DialogHeader>
+              <form onSubmit={handleSearchSubmit} className="flex gap-2">
+                <Input
+                  type="search"
+                  autoFocus
+                  placeholder="Search products..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+                <Button type="submit">Search</Button>
+              </form>
+            </DialogContent>
+          </Dialog>
+
+          <Link
+            href="/wishlist"
+            aria-label={`Wishlist (${wishlistCount} saved items)`}
+            className={buttonVariants({
+              variant: pathname?.startsWith("/wishlist") ? "secondary" : "ghost",
+              size: "sm",
+              className: "relative gap-1.5 px-2.5",
+            })}
+          >
+            <Heart className="size-4" />
+            {wishlistCount > 0 && (
+              <Badge
+                variant="secondary"
+                className="h-5 min-w-5 px-1.5 tabular-nums"
+              >
+                {wishlistCount}
+              </Badge>
+            )}
+          </Link>
+
+          <Link
+            href="/orders"
+            aria-label="Order history"
+            className={buttonVariants({
+              variant: pathname?.startsWith("/orders") ? "secondary" : "ghost",
+              size: "icon",
+              className: "hidden sm:inline-flex lg:hidden",
+            })}
+          >
+            <PackageCheck className="size-4" />
+          </Link>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={openCart}
+            className="gap-2 px-3"
+            aria-label={`Open shopping bag (${totalQuantity} items)`}
+          >
+            <ShoppingBag className="size-4" />
+            <span className="hidden sm:inline">Bag</span>
+            <Badge
+              variant={totalQuantity > 0 ? "default" : "secondary"}
+              className="h-5 min-w-5 px-1.5 tabular-nums"
+            >
+              {totalQuantity}
+            </Badge>
+          </Button>
+        </div>
+      </div>
+    </header>
+  );
+}
