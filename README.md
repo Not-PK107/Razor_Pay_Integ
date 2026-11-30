@@ -10,7 +10,7 @@ Kanso Storefront is a full-stack e-commerce application built with the Next.js A
 [![Razorpay](https://img.shields.io/badge/Razorpay-2.9.8-0C2451?style=flat&logo=razorpay&logoColor=white)](https://razorpay.com/docs/)
 [![shadcn/ui](https://img.shields.io/badge/shadcn%2Fui-base--luma-18181B?style=flat)](https://ui.shadcn.com/)
 
-[![Open in Zoho Catalyst Slate](https://img.shields.io/badge/Deploy_via-Zoho_Catalyst_Slate-E42527?style=for-the-badge&logo=zoho&logoColor=white)](https://console.catalyst.zoho.in/baas/60092590338/project/89157000000044364/Development#/slate/app)
+[![Deploy with Slate](https://img.shields.io/badge/Deploy_with-Slate-E42527?style=for-the-badge&logo=zoho&logoColor=white)](https://console.catalyst.zoho.in/baas/60092590338/project/89157000000154002/Development#/slate/app/new?service=github)
 
 > **Note:** Clicking the badge above opens the Zoho Catalyst Slate console for this project so you can connect a repository or deploy via the Catalyst CLI (it does not trigger an automatic deployment).
 
@@ -181,7 +181,7 @@ npm run start
 
 - **Styling & Theme Tokens:** Design tokens and surface utilities (`storefront-container`, `storefront-surface-hero`, `storefront-shadow-card`, dark mode variables) live in `src/app/globals.css` and integrate with `components.json` (`base-luma` preset).
 - **Shipping & Limits:** `FREE_SHIPPING_THRESHOLD` (`999`), `STANDARD_SHIPPING_FEE` (`99`), and `MAX_ITEM_QUANTITY` (`99`) can be adjusted in `src/lib/pricing.js`.
-- **Zoho Catalyst Slate Deployment:** Use the **Open in Zoho Catalyst Slate** badge above to access the Catalyst Slate console, or deploy via the Catalyst CLI (`catalyst init slate`, `catalyst deploy slate`) after configuring `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` in your target environment.
+- **Zoho Catalyst Slate Deployment:** Use the **Deploy with Slate** badge above to access the Catalyst Slate console, or deploy via the Catalyst CLI (`catalyst init slate`, `catalyst deploy slate`) after configuring `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` in your target environment.
 
 ---
 
