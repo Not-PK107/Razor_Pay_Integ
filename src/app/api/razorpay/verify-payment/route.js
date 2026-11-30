@@ -3,12 +3,24 @@ import { NextResponse } from "next/server";
 import { calculateAuthoritativeCart } from "@/lib/pricing";
 import {
   createRazorpayClient,
+  getCorsHeaders,
   isDuplicatePaymentOrOrder,
+  jsonWithCors,
   markPaymentAndOrderProcessed,
   validateCustomerPayload,
   verifyOrderIntegrityToken,
   verifyRazorpaySignature,
 } from "@/lib/razorpay";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+export async function OPTIONS(request) {
+  return new NextResponse(null, {
+    status: 204,
+    headers: getCorsHeaders(request),
+  });
+}
 
 export async function POST(request) {
   try {
@@ -16,7 +28,8 @@ export async function POST(request) {
     try {
       body = await request.json();
     } catch {
-      return NextResponse.json(
+      return jsonWithCors(
+        request,
         { ok: false, error: "Invalid JSON request payload." },
         { status: 400 }
       );
@@ -28,7 +41,8 @@ export async function POST(request) {
     const orderToken = String(body?.orderToken || "").trim();
 
     if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
-      return NextResponse.json(
+      return jsonWithCors(
+        request,
         {
           ok: false,
           error:
@@ -44,7 +58,8 @@ export async function POST(request) {
         paymentId: razorpayPaymentId,
       })
     ) {
-      return NextResponse.json(
+      return jsonWithCors(
+        request,
         {
           ok: false,
           duplicate: true,
@@ -61,7 +76,8 @@ export async function POST(request) {
     });
 
     if (!signatureValid) {
-      return NextResponse.json(
+      return jsonWithCors(
+        request,
         {
           ok: false,
           error:
@@ -73,7 +89,8 @@ export async function POST(request) {
 
     const customerCheck = validateCustomerPayload(body?.customer);
     if (!customerCheck.ok) {
-      return NextResponse.json(
+      return jsonWithCors(
+        request,
         { ok: false, error: customerCheck.error },
         { status: 400 }
       );
@@ -81,7 +98,8 @@ export async function POST(request) {
 
     const cartCalc = calculateAuthoritativeCart(body?.items);
     if (!cartCalc.ok) {
-      return NextResponse.json(
+      return jsonWithCors(
+        request,
         { ok: false, error: cartCalc.error },
         { status: 400 }
       );
@@ -94,7 +112,8 @@ export async function POST(request) {
     });
 
     if (!tokenValid) {
-      return NextResponse.json(
+      return jsonWithCors(
+        request,
         {
           ok: false,
           error:
@@ -115,7 +134,8 @@ export async function POST(request) {
       payment.currency !== cartCalc.currencyCode ||
       !["captured", "authorized"].includes(payment.status)
     ) {
-      return NextResponse.json(
+      return jsonWithCors(
+        request,
         {
           ok: false,
           error:
@@ -156,7 +176,8 @@ export async function POST(request) {
       customer: customerCheck.customer,
     };
 
-    return NextResponse.json(
+    return jsonWithCors(
+      request,
       { ok: true, order: verifiedOrder },
       { status: 200 }
     );
@@ -180,9 +201,13 @@ export async function POST(request) {
 
     const message =
       statusCode === 401
-        ? "Razorpay authentication failed. Please verify RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in .env.local and restart the server."
+        ? "Razorpay authentication failed. Please verify RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in your server environment and restart."
         : rawDescription;
 
-    return NextResponse.json({ ok: false, error: message }, { status: statusCode });
+    return jsonWithCors(
+      request,
+      { ok: false, error: message },
+      { status: statusCode }
+    );
   }
 }

@@ -1,6 +1,30 @@
 import "server-only";
 import crypto from "node:crypto";
+import { NextResponse } from "next/server";
 import Razorpay from "razorpay";
+
+export function getCorsHeaders(request) {
+  const configuredOrigin = process.env.ALLOWED_ORIGIN?.trim();
+  const requestOrigin = request?.headers?.get("origin");
+  const allowOrigin = configuredOrigin || requestOrigin || "*";
+
+  return {
+    "Access-Control-Allow-Origin": allowOrigin,
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+    ...(allowOrigin !== "*" ? { Vary: "Origin" } : {}),
+  };
+}
+
+export function jsonWithCors(request, payload, init = {}) {
+  return NextResponse.json(payload, {
+    ...init,
+    headers: {
+      ...getCorsHeaders(request),
+      ...(init.headers || {}),
+    },
+  });
+}
 
 const PROCESSED_STORE_KEY = "__shopVerifiedRazorpayStore";
 

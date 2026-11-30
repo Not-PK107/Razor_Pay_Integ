@@ -33,6 +33,39 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 
 const RAZORPAY_SCRIPT_URL = "https://checkout.razorpay.com/v1/checkout.js";
+const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL || "")
+  .trim()
+  .replace(/\/+$/, "");
+
+function buildApiUrl(path) {
+  return API_BASE_URL ? `${API_BASE_URL}${path}` : path;
+}
+
+async function postPaymentJson(path, payload) {
+  const url = buildApiUrl(path);
+  let response;
+  try {
+    response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    throw new Error(
+      `Unable to reach payment API (${path}). Ensure your hosting environment runs Next.js server API routes (e.g., Node.js / AppSail / Vercel) or set NEXT_PUBLIC_API_BASE_URL to your backend API URL.`
+    );
+  }
+
+  const contentType = response.headers.get("content-type") || "";
+  if (!contentType.includes("application/json")) {
+    throw new Error(
+      `Payment endpoint (${path}) returned HTTP ${response.status} instead of JSON. Ensure Next.js API routes are active on your deployment.`
+    );
+  }
+
+  const data = await response.json();
+  return { response, data };
+}
 
 function loadRazorpayScript() {
   if (typeof window === "undefined") {
@@ -159,16 +192,12 @@ export default function CheckoutPage() {
         quantity: item.quantity,
       }));
 
-      const createResponse = await fetch("/api/razorpay/create-order", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const { response: createResponse, data: createData } =
+        await postPaymentJson("/api/razorpay/create-order", {
           items: itemsPayload,
           customer: form,
-        }),
-      });
+        });
 
-      const createData = await createResponse.json();
       if (!createResponse.ok || !createData.ok) {
         throw new Error(
           createData.error || "Unable to create Razorpay order."
@@ -209,23 +238,16 @@ export default function CheckoutPage() {
         handler: async (razorpayResponse) => {
           setStatusMessage("Verifying payment signature with server...");
           try {
-            const verifyResponse = await fetch(
-              "/api/razorpay/verify-payment",
-              {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  razorpay_order_id: razorpayResponse?.razorpay_order_id,
-                  razorpay_payment_id: razorpayResponse?.razorpay_payment_id,
-                  razorpay_signature: razorpayResponse?.razorpay_signature,
-                  orderToken: createData.orderToken,
-                  items: itemsPayload,
-                  customer: form,
-                }),
-              }
-            );
+            const { response: verifyResponse, data: verifyData } =
+              await postPaymentJson("/api/razorpay/verify-payment", {
+                razorpay_order_id: razorpayResponse?.razorpay_order_id,
+                razorpay_payment_id: razorpayResponse?.razorpay_payment_id,
+                razorpay_signature: razorpayResponse?.razorpay_signature,
+                orderToken: createData.orderToken,
+                items: itemsPayload,
+                customer: form,
+              });
 
-            const verifyData = await verifyResponse.json();
             if (!verifyResponse.ok || !verifyData.ok || !verifyData.order) {
               throw new Error(
                 verifyData.error ||

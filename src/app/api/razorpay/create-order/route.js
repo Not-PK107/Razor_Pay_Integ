@@ -4,8 +4,20 @@ import { calculateAuthoritativeCart } from "@/lib/pricing";
 import {
   createOrderIntegrityToken,
   createRazorpayClient,
+  getCorsHeaders,
+  jsonWithCors,
   validateCustomerPayload,
 } from "@/lib/razorpay";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+export async function OPTIONS(request) {
+  return new NextResponse(null, {
+    status: 204,
+    headers: getCorsHeaders(request),
+  });
+}
 
 export async function POST(request) {
   try {
@@ -13,7 +25,8 @@ export async function POST(request) {
     try {
       body = await request.json();
     } catch {
-      return NextResponse.json(
+      return jsonWithCors(
+        request,
         { ok: false, error: "Invalid JSON request payload." },
         { status: 400 }
       );
@@ -21,7 +34,8 @@ export async function POST(request) {
 
     const customerCheck = validateCustomerPayload(body?.customer);
     if (!customerCheck.ok) {
-      return NextResponse.json(
+      return jsonWithCors(
+        request,
         { ok: false, error: customerCheck.error },
         { status: 400 }
       );
@@ -29,7 +43,8 @@ export async function POST(request) {
 
     const cartCalc = calculateAuthoritativeCart(body?.items);
     if (!cartCalc.ok) {
-      return NextResponse.json(
+      return jsonWithCors(
+        request,
         { ok: false, error: cartCalc.error },
         { status: 400 }
       );
@@ -39,7 +54,8 @@ export async function POST(request) {
     try {
       razorpayBundle = createRazorpayClient();
     } catch (configError) {
-      return NextResponse.json(
+      return jsonWithCors(
+        request,
         {
           ok: false,
           error:
@@ -70,7 +86,8 @@ export async function POST(request) {
       items: cartCalc.items,
     });
 
-    return NextResponse.json(
+    return jsonWithCors(
+      request,
       {
         ok: true,
         keyId,
@@ -109,9 +126,13 @@ export async function POST(request) {
 
     const message =
       statusCode === 401
-        ? "Razorpay authentication failed. Please verify RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in .env.local and restart the dev server."
+        ? "Razorpay authentication failed. Please verify RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in your server environment and restart."
         : rawDescription;
 
-    return NextResponse.json({ ok: false, error: message }, { status: statusCode });
+    return jsonWithCors(
+      request,
+      { ok: false, error: message },
+      { status: statusCode }
+    );
   }
 }
