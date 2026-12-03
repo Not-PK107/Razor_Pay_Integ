@@ -117,17 +117,9 @@ npm run start
 
 ---
 
-## Application Workflow & Folder Structure
+## Folder Structure
 
-### Payment Verification Flow
 
-1. User submits shipping details on `/checkout`.
-2. Frontend sends `{ items: [{ productId, variantId, quantity }], customer }` to `POST /api/razorpay/create-order` (client prices are never sent or trusted).
-3. Server validates customer fields and product variants via `calculateAuthoritativeCart`, creates a Razorpay Order (`amount` in paise, `INR`), signs an HMAC SHA256 `orderToken`, and returns `{ keyId, razorpayOrderId, amount, currency, orderToken, summary }`.
-4. Browser opens Razorpay Checkout (`window.Razorpay`).
-5. On gateway success, frontend sends `{ razorpay_order_id, razorpay_payment_id, razorpay_signature, orderToken, items, customer }` to `POST /api/razorpay/verify-payment`.
-6. Server checks for duplicate payment/order IDs, verifies `razorpay_signature` and `orderToken` using `crypto.timingSafeEqual`, fetches the payment from Razorpay (`client.payments.fetch`) to confirm status (`captured` or `authorized`), amount, and currency, and returns the verified order.
-7. Frontend records the verified order in session state, clears the bag, and navigates to `/order-success?orderId=...`.
 
 ### Project Structure
 
