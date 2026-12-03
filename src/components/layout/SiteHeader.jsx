@@ -54,7 +54,7 @@ export function SiteHeader({ shopName = "Shop" }) {
 
   return (
     <header className="storefront-surface-header sticky top-0 z-40 w-full border-b border-border backdrop-blur-md">
-      <div className="storefront-container flex h-16 items-center justify-between gap-4">
+      <div className="storefront-container flex h-16 items-center justify-between gap-4 lg:grid lg:grid-cols-3">
         {/* Left: Mobile menu + Brand */}
         <div className="flex items-center gap-3">
           <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
@@ -62,7 +62,7 @@ export function SiteHeader({ shopName = "Shop" }) {
               render={
                 <Button
                   variant="ghost"
-                  size="icon"
+                  size="icon-sm"
                   className="lg:hidden"
                   aria-label="Open navigation menu"
                 />
@@ -171,7 +171,7 @@ export function SiteHeader({ shopName = "Shop" }) {
         {/* Center: Desktop Nav */}
         <nav
           aria-label="Primary"
-          className="hidden items-center gap-1 lg:flex"
+          className="hidden items-center justify-center gap-1 lg:flex"
         >
           {navLinks.map((item) => {
             const isActive =
@@ -194,13 +194,13 @@ export function SiteHeader({ shopName = "Shop" }) {
         </nav>
 
         {/* Right: Search Dialog + Wishlist + Cart Trigger */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center justify-end gap-2">
           <Dialog open={searchOpen} onOpenChange={setSearchOpen}>
             <DialogTrigger
               render={
                 <Button
                   variant="ghost"
-                  size="icon"
+                  size="icon-sm"
                   aria-label="Search catalog"
                 />
               }
@@ -252,7 +252,7 @@ export function SiteHeader({ shopName = "Shop" }) {
             variant="outline"
             size="sm"
             onClick={openCart}
-            className="gap-2 px-3"
+            className="gap-2 bg-background/60 px-3"
             aria-label={`Open shopping bag (${totalQuantity} items)`}
           >
             <ShoppingBag className="size-4" />
