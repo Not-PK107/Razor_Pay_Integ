@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ArrowRight, Heart } from "lucide-react";
-import { useStore } from "@/components/cart/CartProvider";
+import { useCart } from "@/components/cart/CartProvider";
 import { buttonVariants } from "@/components/ui/button";
 import {
   Empty,
@@ -16,7 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ProductCard } from "@/components/product/ProductCard";
 
 export default function WishlistPage() {
-  const { isHydrated, products, wishlist } = useStore();
+  const { isHydrated, products, wishlist } = useCart();
 
   const savedProducts = products.filter((product) =>
     wishlist.includes(product.id)

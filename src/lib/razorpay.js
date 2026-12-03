@@ -3,29 +3,6 @@ import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import Razorpay from "razorpay";
 
-export function getCorsHeaders(request) {
-  const configuredOrigin = process.env.ALLOWED_ORIGIN?.trim();
-  const requestOrigin = request?.headers?.get("origin");
-  const allowOrigin = configuredOrigin || requestOrigin || "*";
-
-  return {
-    "Access-Control-Allow-Origin": allowOrigin,
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
-    ...(allowOrigin !== "*" ? { Vary: "Origin" } : {}),
-  };
-}
-
-export function jsonWithCors(request, payload, init = {}) {
-  return NextResponse.json(payload, {
-    ...init,
-    headers: {
-      ...getCorsHeaders(request),
-      ...(init.headers || {}),
-    },
-  });
-}
-
 const PROCESSED_STORE_KEY = "__shopVerifiedRazorpayStore";
 
 function getProcessedStore() {
@@ -48,9 +25,11 @@ export function getRazorpayCredentials() {
     keyId.includes("your_key_id_here") ||
     keySecret.includes("your_razorpay_key_secret_here")
   ) {
-    throw new Error(
-      "Razorpay server credentials are not configured. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in your environment."
+    const configError = new Error(
+      "Payment gateway is not configured on the server."
     );
+    configError.statusCode = 503;
+    throw configError;
   }
 
   return { keyId, keySecret };
@@ -71,35 +50,52 @@ export function createRazorpayClient() {
 function canonicalizeItems(items = []) {
   return [...items]
     .map((item) => ({
-      variantId: String(item.variantId || item.merchandiseId || "").trim(),
+      variantId: String(item.variantId || "").trim(),
       quantity: Number(item.quantity),
     }))
     .sort((a, b) => a.variantId.localeCompare(b.variantId));
+}
+
+function canonicalizeCustomer(customer = {}) {
+  return {
+    fullName: String(customer.fullName || "").trim(),
+    email: String(customer.email || "").trim(),
+    phone: String(customer.phone || "").trim(),
+    addressLine1: String(customer.addressLine1 || "").trim(),
+    addressLine2: String(customer.addressLine2 || "").trim(),
+    city: String(customer.city || "").trim(),
+    state: String(customer.state || "").trim(),
+    postalCode: String(customer.postalCode || "").trim(),
+    notes: String(customer.notes || "").trim(),
+  };
 }
 
 export function createOrderIntegrityToken({
   razorpayOrderId,
   amountInPaise,
   items,
+  customer,
 }) {
   const { keySecret } = getRazorpayCredentials();
   const payload = JSON.stringify({
     razorpayOrderId,
     amountInPaise,
     items: canonicalizeItems(items),
+    customer: canonicalizeCustomer(customer),
   });
   return crypto.createHmac("sha256", keySecret).update(payload).digest("hex");
 }
 
 export function verifyOrderIntegrityToken(
   token,
-  { razorpayOrderId, amountInPaise, items }
+  { razorpayOrderId, amountInPaise, items, customer }
 ) {
   if (typeof token !== "string" || !token) return false;
   const expected = createOrderIntegrityToken({
     razorpayOrderId,
     amountInPaise,
     items,
+    customer,
   });
 
   const providedBuffer = Buffer.from(token, "utf8");
@@ -143,56 +139,34 @@ export function markPaymentAndOrderProcessed({ orderId, paymentId }) {
   if (paymentId) store.paymentIds.add(paymentId);
 }
 
-export function validateCustomerPayload(rawCustomer) {
-  if (!rawCustomer || typeof rawCustomer !== "object") {
-    return { ok: false, error: "Customer shipping details are required." };
-  }
+/**
+ * Log Razorpay server error details internally and return a sanitized HTTP response.
+ */
+export function handleRazorpayRouteError(routeName, error, fallbackMessage) {
+  const statusCode =
+    typeof error?.statusCode === "number" &&
+    error.statusCode >= 400 &&
+    error.statusCode < 600
+      ? error.statusCode
+      : 500;
+  const rawDescription =
+    error?.error?.description || error?.message || fallbackMessage;
 
-  const fullName = String(rawCustomer.fullName || "").trim();
-  const email = String(rawCustomer.email || "").trim();
-  const phone = String(rawCustomer.phone || "").trim();
-  const addressLine1 = String(rawCustomer.addressLine1 || "").trim();
-  const addressLine2 = String(rawCustomer.addressLine2 || "").trim();
-  const city = String(rawCustomer.city || "").trim();
-  const state = String(rawCustomer.state || "").trim();
-  const postalCode = String(rawCustomer.postalCode || "").trim();
-  const notes = String(rawCustomer.notes || "").trim().slice(0, 500);
+  console.error(`[Razorpay ${routeName}]`, {
+    statusCode,
+    code: error?.error?.code,
+    description: rawDescription,
+  });
 
-  if (fullName.length < 2) {
-    return { ok: false, error: "Please enter your full name." };
-  }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return { ok: false, error: "Please enter a valid email address." };
-  }
-  const phoneDigits = phone.replace(/\D/g, "");
-  if (phoneDigits.length < 10 || phoneDigits.length > 15) {
-    return { ok: false, error: "Please enter a valid 10-digit phone number." };
-  }
-  if (addressLine1.length < 5) {
-    return { ok: false, error: "Please enter your street address." };
-  }
-  if (city.length < 2) {
-    return { ok: false, error: "Please enter your city." };
-  }
-  if (state.length < 2) {
-    return { ok: false, error: "Please enter your state." };
-  }
-  if (!/^[A-Za-z0-9\s-]{4,10}$/.test(postalCode)) {
-    return { ok: false, error: "Please enter a valid postal / PIN code." };
-  }
+  const publicMessage =
+    statusCode === 503
+      ? "Payment gateway is not configured on the server."
+      : statusCode === 401
+        ? "Payment gateway authentication failed. Please verify server configuration."
+        : fallbackMessage;
 
-  return {
-    ok: true,
-    customer: {
-      fullName,
-      email,
-      phone,
-      addressLine1,
-      addressLine2,
-      city,
-      state,
-      postalCode,
-      notes,
-    },
-  };
+  return NextResponse.json(
+    { ok: false, error: publicMessage },
+    { status: statusCode }
+  );
 }

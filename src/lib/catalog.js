@@ -811,7 +811,6 @@ export function filterAndSortProducts(
         return priceB - priceA;
       case "TITLE":
         return a.title.localeCompare(b.title);
-      case "CREATED":
       case "CREATED_AT":
       default:
         return (
@@ -851,14 +850,6 @@ export function getRecommendationsForProduct(
   });
   scored.sort((a, b) => b.score - a.score);
   return scored.slice(0, limit).map((entry) => entry.product);
-}
-
-export function getCategoryByHandleFromList(
-  handle,
-  categories = DEFAULT_CATEGORIES
-) {
-  if (!handle) return null;
-  return categories.find((c) => c.handle === handle) || null;
 }
 
 export function findVariantById(

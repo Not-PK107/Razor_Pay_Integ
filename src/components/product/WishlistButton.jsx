@@ -1,7 +1,7 @@
 "use client";
 
 import { Heart } from "lucide-react";
-import { useStore } from "@/components/cart/CartProvider";
+import { useCart } from "@/components/cart/CartProvider";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
 
@@ -11,7 +11,7 @@ export function WishlistButton({
   variant = "icon",
   className,
 }) {
-  const { isHydrated, isWishlisted, toggleWishlist } = useStore();
+  const { isHydrated, isWishlisted, toggleWishlist } = useCart();
   const saved = isHydrated && isWishlisted(productId);
 
   if (variant === "full") {

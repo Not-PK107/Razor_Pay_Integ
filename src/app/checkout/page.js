@@ -13,10 +13,11 @@ import {
   ShieldCheck,
   ShoppingBag,
 } from "lucide-react";
-import { useStore } from "@/components/cart/CartProvider";
+import { useCart } from "@/components/cart/CartProvider";
 import { SHOP_INFO } from "@/lib/catalog";
 import { formatMoney } from "@/lib/format";
 import { FREE_SHIPPING_THRESHOLD } from "@/lib/pricing";
+import { validateCustomerPayload } from "@/lib/validation";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -33,33 +34,25 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 
 const RAZORPAY_SCRIPT_URL = "https://checkout.razorpay.com/v1/checkout.js";
-const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL || "")
-  .trim()
-  .replace(/\/+$/, "");
-
-function buildApiUrl(path) {
-  return API_BASE_URL ? `${API_BASE_URL}${path}` : path;
-}
 
 async function postPaymentJson(path, payload) {
-  const url = buildApiUrl(path);
   let response;
   try {
-    response = await fetch(url, {
+    response = await fetch(path, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
   } catch {
     throw new Error(
-      `Unable to reach payment API (${path}). Ensure your hosting environment runs Next.js server API routes (e.g., Node.js / AppSail / Vercel) or set NEXT_PUBLIC_API_BASE_URL to your backend API URL.`
+      `Unable to reach payment API (${path}). Please check your connection and try again.`
     );
   }
 
   const contentType = response.headers.get("content-type") || "";
   if (!contentType.includes("application/json")) {
     throw new Error(
-      `Payment endpoint (${path}) returned HTTP ${response.status} instead of JSON. Ensure Next.js API routes are active on your deployment.`
+      `Payment endpoint (${path}) returned HTTP ${response.status} instead of JSON.`
     );
   }
 
@@ -94,32 +87,6 @@ function loadRazorpayScript() {
   });
 }
 
-function validateForm(form) {
-  if (!form.fullName || form.fullName.trim().length < 2) {
-    return "Please enter your full name.";
-  }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
-    return "Please enter a valid email address.";
-  }
-  const phoneDigits = form.phone.replace(/\D/g, "");
-  if (phoneDigits.length < 10 || phoneDigits.length > 15) {
-    return "Please enter a valid 10-digit phone number.";
-  }
-  if (!form.addressLine1 || form.addressLine1.trim().length < 5) {
-    return "Please enter your street address.";
-  }
-  if (!form.city || form.city.trim().length < 2) {
-    return "Please enter your city.";
-  }
-  if (!form.state || form.state.trim().length < 2) {
-    return "Please enter your state.";
-  }
-  if (!/^[A-Za-z0-9\s-]{4,10}$/.test(form.postalCode.trim())) {
-    return "Please enter a valid postal / PIN code.";
-  }
-  return null;
-}
-
 export default function CheckoutPage() {
   const router = useRouter();
   const {
@@ -127,7 +94,7 @@ export default function CheckoutPage() {
     cart,
     cartItems,
     recordVerifiedOrder,
-  } = useStore();
+  } = useCart();
 
   const [form, setForm] = useState({
     fullName: "",
@@ -168,9 +135,9 @@ export default function CheckoutPage() {
       return;
     }
 
-    const validationError = validateForm(form);
-    if (validationError) {
-      setError(validationError);
+    const validation = validateCustomerPayload(form);
+    if (!validation.ok) {
+      setError(validation.error);
       return;
     }
 

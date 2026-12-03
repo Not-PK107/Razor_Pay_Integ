@@ -38,11 +38,7 @@ export function calculateAuthoritativeCart(
 
   for (const rawItem of requestedItems) {
     const variantId =
-      typeof rawItem?.variantId === "string"
-        ? rawItem.variantId.trim()
-        : typeof rawItem?.merchandiseId === "string"
-          ? rawItem.merchandiseId.trim()
-          : "";
+      typeof rawItem?.variantId === "string" ? rawItem.variantId.trim() : "";
 
     if (!variantId) {
       return {

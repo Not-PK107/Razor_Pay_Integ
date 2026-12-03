@@ -22,9 +22,11 @@ Shop is a full-stack e-commerce application built with the Next.js App Router, R
   - [2. Configure Razorpay Credentials](#2-configure-razorpay-credentials)
   - [3. Run the Development Server](#3-run-the-development-server)
 - [Key Features](#key-features)
-- [Application Workflow & Folder Structure](#application-workflow--folder-structure)
+- [Folder Structure](#folder-structure)
 - [Configuration Notes](#configuration-notes)
+- [Deployment](#deployment)
 - [Troubleshooting](#troubleshooting)
+- [License](#license)
 
 ---
 
@@ -33,7 +35,9 @@ Shop is a full-stack e-commerce application built with the Next.js App Router, R
 - **Next.js App Router (`src/app/`):** Renders the storefront pages (`/` home, `/products`, `/products/[handle]`, `/wishlist`, `/checkout`, `/order-success`) and hosts the server-only Razorpay API routes.
 - **Catalog & Authoritative Pricing (`src/lib/catalog.js`, `src/lib/pricing.js`):** Defines the curated INR catalog (8 multi-variant products across 4 categories) and computes line totals, shipping thresholds (`₹99` standard shipping, free at `₹999+`), and payable amounts in paise on both client preview and server.
 - **Session State (`src/components/cart/CartProvider.jsx`):** Manages cart items, quantities, slide-over shopping bag (`CartDrawer`), wishlist, and verified order receipts in React context across client-side navigation. Full page refreshes reset session state cleanly (`localStorage` keys are cleared on mount).
-- **Razorpay Server Integration (`src/lib/razorpay.js`):** Uses `server-only`, the `razorpay` Node.js SDK, `crypto.timingSafeEqual` HMAC SHA256 verification, signed order integrity tokens, and an in-memory processed payment/order registry to prevent tampered amounts and duplicate submissions.
+- **Razorpay Server Integration (`src/lib/razorpay.js`):** Uses `server-only`, the `razorpay` Node.js SDK, `crypto.timingSafeEqual` HMAC SHA256 verification, signed order integrity tokens (binding order ID, payable amount, items, and customer details), `captured` payment checks, and an in-memory processed payment/order registry to prevent tampered amounts and duplicate submissions.
+
+> **Demo Scope & Limitations:** This repository is a demonstration storefront. It uses an in-memory processed-order set (reset on server restart/redeploy), has no database or Razorpay webhook handler, and stores order receipts in React memory only (refreshing `/order-success` clears the receipt).
 
 ---
 
@@ -50,8 +54,8 @@ Shop is a full-stack e-commerce application built with the Next.js App Router, R
 
 ### Prerequisites
 
-- **Node.js** `20+` (verified on `v26.13.0`)
-- **npm** (this repository uses `package-lock.json`; verified on `11.20.0`)
+- **Node.js** `20+`
+- **npm** (this repository uses `package-lock.json`)
 - A **Razorpay** account with Test or Live API keys from **Account & Settings → API Keys**
 
 ### 1. Install Dependencies
@@ -77,7 +81,7 @@ RAZORPAY_KEY_SECRET=your_razorpay_key_secret_here
 
 | Variable | Required | Scope | Description |
 | --- | --- | --- | --- |
-| `RAZORPAY_KEY_ID` | Yes | Server (public key passed to Checkout) | Razorpay Key ID (`rzp_test_...` or `rzp_live_...`) used to initialize the Razorpay client and open the browser Checkout modal. |
+| `RAZORPAY_KEY_ID` | Yes | Server (returned to browser by `/api/razorpay/create-order`) | Razorpay Key ID (`rzp_test_...` or `rzp_live_...`) used to initialize the Razorpay client and open the browser Checkout modal. |
 | `RAZORPAY_KEY_SECRET` | Yes | Server-only | Razorpay Key Secret used strictly on the server to authenticate Razorpay SDK requests and compute HMAC SHA256 signatures. Never exposed to the browser. |
 
 ### 3. Run the Development Server
@@ -119,17 +123,14 @@ npm run start
 
 ## Folder Structure
 
-
-
-### Project Structure
-
 ```text
 ├── .env.example                          # Razorpay environment variable template
-├── components.json                       # shadcn/ui configuration (base-luma, olive, JSX)
+├── components.json                       # shadcn/ui configuration (base-luma, stone, JSX)
 ├── eslint.config.mjs                     # ESLint configuration (eslint-config-next)
 ├── jsconfig.json                         # Path alias (@/* -> ./src/*)
-├── next.config.mjs                       # Next.js + Turbopack CSS loader config
+├── next.config.mjs                       # Next.js configuration
 ├── package.json                          # Scripts and dependencies (npm)
+├── postcss.config.mjs                    # Tailwind CSS v4 PostCSS plugin configuration
 ├── public/
 │   └── images/products/                  # Local studio product photography (.jpg)
 └── src/
@@ -141,8 +142,11 @@ npm run start
     │   ├── order-success/page.js         # Verified order confirmation receipt
     │   ├── products/                     # Catalogue index and [handle] detail pages
     │   ├── wishlist/page.js              # Saved wishlist products
+    │   ├── error.js                      # Global storefront error boundary
     │   ├── globals.css                   # Tailwind v4 theme & storefront tokens
     │   ├── layout.js                     # Root layout, Geist fonts, CartProvider
+    │   ├── loading.js                    # Root route loading skeleton
+    │   ├── not-found.js                  # 404 page
     │   └── page.js                       # Storefront homepage
     ├── components/
     │   ├── cart/                         # CartProvider (store state) & CartDrawer
@@ -153,9 +157,10 @@ npm run start
         ├── catalog.js                    # Seeded products, categories, filter/sort helpers
         ├── format.js                     # INR currency formatter & HTML stripper
         ├── pricing.js                    # Authoritative cart & shipping calculation
-        ├── razorpay.js                   # Server-only SDK client, HMAC, & validation
-        ├── storage.js                    # SSR-safe browser storage helpers
-        └── utils.js                      # Utility exports
+        ├── razorpay.js                   # Server-only SDK client, HMAC, & error helper
+        ├── storage.js                    # Browser storage keys & reset helpers
+        ├── utils.js                      # shadcn/ui cn utility re-export
+        └── validation.js                 # Shared client/server customer validation
 ```
 
 ---
@@ -169,56 +174,33 @@ npm run start
 
 ## Deployment
 
-This application can be deployed using Zoho Catalyst. Depending on the application architecture, you can choose one of the following deployment approaches.
+Deploy as a single full-stack Next.js application (Node.js runtime) so the storefront pages and `/api/razorpay/*` route handlers run together on the same origin.
 
-### 1. Deploy using Zoho Catalyst Slate
-
-For the current Next.js application, Zoho Catalyst Slate can be used to deploy the complete project directly from a GitHub repository.
-
-**Steps:**
-
-1. Push the project source code to a GitHub repository.
-2. Log in to the [Zoho Catalyst Console](https://console.catalyst.zoho.in/).
-3. Open your Catalyst project and navigate to Slate.
-4. Choose the option to deploy from a GitHub repository.
-5. Connect your repository and configure the application settings.
-6. Select the appropriate Next.js runtime and configure the build and start commands:
+1. Push the repository to your Git provider (or connect it to your Node.js hosting platform such as Vercel, Zoho Catalyst, or a Node server).
+2. Configure the build and start commands:
    - Build: `npm run build`
    - Start: `npm run start`
-7. Add the required environment variables through the deployment settings.
-8. Start the deployment and monitor the build logs.
-9. Once deployment is successful, access the application through the generated deployment URL.
+3. Set the required server environment variables in your hosting dashboard:
+   - `RAZORPAY_KEY_ID`
+   - `RAZORPAY_KEY_SECRET`
 
-### 2. Deploy using Zoho Catalyst AppSail (Separate Backend Architecture)
-
-If you choose to separate the frontend and backend into independent applications, Zoho Catalyst AppSail can be used to deploy the backend as a standalone service.
-
-**Steps:**
-
-1. Separate the backend APIs and business logic from the frontend application.
-2. Prepare the backend as an independently runnable application.
-3. Configure the required runtime, dependencies, and startup command.
-4. Install and configure the Zoho Catalyst CLI.
-5. Initialize or associate the backend with your Catalyst project.
-6. Configure the AppSail service and required environment variables.
-7. Deploy the backend using the supported AppSail deployment workflow.
-8. Obtain the deployed backend API URL.
-9. Configure the frontend to communicate with the deployed backend.
-10. Update CORS settings and production environment variables as required.
-
-**Important:** Keep API keys, payment credentials, and other sensitive configuration values in environment variables. Never commit secret credentials to your GitHub repository.
-
-For additional information, refer to the [Zoho Catalyst Documentation](https://docs.catalyst.zoho.com/).
+**Important:** Keep API keys and payment credentials in environment variables. Never commit `.env.local` or secret credentials to your repository.
 
 ---
 
 ## Troubleshooting
 
-- **`401 Authentication failed` on `/api/razorpay/create-order`:**
+- **`401 Payment gateway authentication failed` on `/api/razorpay/create-order`:**
   Verify that `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` in `.env.local` are an active, matching pair from the same Razorpay mode (Test or Live), with no extra quotes or spaces, then restart `npm run dev`.
 - **`503 Payment gateway is not configured on the server`:**
   Ensure `.env.local` exists in the project root and replaces the placeholder values from `.env.example`.
 - **`next build` fails to download Google Fonts (`Geist` / `Geist Mono`):**
   `src/app/layout.js` loads `Geist` and `Geist_Mono` via `next/font/google`. Make sure the build environment has outbound HTTPS access to `fonts.googleapis.com`.
-- **Cart or checkout form resets on browser reload:**
-  By design, `CartProvider` keeps cart, wishlist, and session orders in React memory and clears stored browser keys on page refresh.
+- **Cart, checkout form, or `/order-success` receipt resets on browser reload:**
+  By design, `CartProvider` keeps cart, wishlist, and session order receipts in React memory and clears stored browser keys on page refresh.
+
+---
+
+## License
+
+This repository is marked `"private": true` in `package.json` and is provided for demonstration and educational use.

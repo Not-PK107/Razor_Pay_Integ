@@ -3,7 +3,6 @@
 import { useMemo, useState } from "react";
 import {
   Check,
-  Loader2,
   Minus,
   Plus,
   ShieldCheck,
@@ -32,7 +31,7 @@ function findMatchingVariant(variants, selectedOptions) {
 }
 
 export function ProductDetailsClient({ product }) {
-  const { addItem, isPending } = useCart();
+  const { addItem } = useCart();
 
   const variants = useMemo(() => product.variants || [], [product.variants]);
   const options = useMemo(
@@ -94,9 +93,9 @@ export function ProductDetailsClient({ product }) {
 
   const activePrice =
     selectedVariant?.price || product.priceRange?.minVariantPrice;
-  const activeCompareAt =
-    selectedVariant?.compareAtPrice ||
-    product.compareAtPriceRange?.minVariantPrice;
+  const activeCompareAt = selectedVariant
+    ? selectedVariant.compareAtPrice
+    : product.compareAtPriceRange?.minVariantPrice;
 
   const isOnSale =
     activeCompareAt &&
@@ -245,7 +244,7 @@ export function ProductDetailsClient({ product }) {
                   variant="ghost"
                   size="icon-sm"
                   aria-label="Decrease quantity"
-                  disabled={quantity <= 1 || isPending}
+                  disabled={quantity <= 1}
                   onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                 >
                   <Minus className="size-3.5" />
@@ -258,7 +257,7 @@ export function ProductDetailsClient({ product }) {
                   variant="ghost"
                   size="icon-sm"
                   aria-label="Increase quantity"
-                  disabled={quantity >= 99 || isPending}
+                  disabled={quantity >= 99}
                   onClick={() => setQuantity((q) => Math.min(99, q + 1))}
                 >
                   <Plus className="size-3.5" />
@@ -268,16 +267,11 @@ export function ProductDetailsClient({ product }) {
               <Button
                 type="button"
                 size="lg"
-                disabled={!isAvailable || isPending || !selectedVariant?.id}
+                disabled={!isAvailable || !selectedVariant?.id}
                 onClick={handleAddToCart}
                 className="h-10 flex-1 gap-2"
               >
-                {isPending ? (
-                  <>
-                    <Loader2 className="size-4 animate-spin" />
-                    Adding to Bag...
-                  </>
-                ) : isAvailable ? (
+                {isAvailable ? (
                   <>
                     <ShoppingBag className="size-4" />
                     Add to Bag

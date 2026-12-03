@@ -5,7 +5,6 @@ import Link from "next/link";
 import {
   AlertCircle,
   ArrowRight,
-  Loader2,
   Minus,
   Plus,
   ShoppingBag,
@@ -42,8 +41,6 @@ export function CartDrawer() {
     totalQuantity,
     isOpen,
     setIsOpen,
-    isPending,
-    pendingLineId,
     error,
     clearError,
     updateQuantity,
@@ -127,7 +124,6 @@ export function CartDrawer() {
                     const merchandise = line.merchandise;
                     const product = merchandise?.product;
                     const image = merchandise?.image;
-                    const isLineUpdating = pendingLineId === line.id && isPending;
                     const variantLabel =
                       merchandise?.title &&
                       merchandise.title !== "Default Title"
@@ -198,7 +194,6 @@ export function CartDrawer() {
                                 type="button"
                                 variant="ghost"
                                 size="icon-xs"
-                                disabled={isPending}
                                 aria-label="Decrease quantity"
                                 onClick={() =>
                                   updateQuantity(line.id, line.quantity - 1)
@@ -207,17 +202,12 @@ export function CartDrawer() {
                                 <Minus className="size-3" />
                               </Button>
                               <span className="min-w-8 text-center text-xs font-medium tabular-nums">
-                                {isLineUpdating ? (
-                                  <Loader2 className="mx-auto size-3 animate-spin" />
-                                ) : (
-                                  line.quantity
-                                )}
+                                {line.quantity}
                               </span>
                               <Button
                                 type="button"
                                 variant="ghost"
                                 size="icon-xs"
-                                disabled={isPending}
                                 aria-label="Increase quantity"
                                 onClick={() =>
                                   updateQuantity(line.id, line.quantity + 1)
@@ -231,7 +221,6 @@ export function CartDrawer() {
                               type="button"
                               variant="ghost"
                               size="icon-xs"
-                              disabled={isPending}
                               aria-label="Remove item"
                               className="text-muted-foreground hover:text-destructive"
                               onClick={() => removeItem(line.id)}

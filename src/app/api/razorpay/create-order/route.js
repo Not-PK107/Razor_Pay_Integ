@@ -4,20 +4,12 @@ import { calculateAuthoritativeCart } from "@/lib/pricing";
 import {
   createOrderIntegrityToken,
   createRazorpayClient,
-  getCorsHeaders,
-  jsonWithCors,
-  validateCustomerPayload,
+  handleRazorpayRouteError,
 } from "@/lib/razorpay";
+import { validateCustomerPayload } from "@/lib/validation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-export async function OPTIONS(request) {
-  return new NextResponse(null, {
-    status: 204,
-    headers: getCorsHeaders(request),
-  });
-}
 
 export async function POST(request) {
   try {
@@ -25,8 +17,7 @@ export async function POST(request) {
     try {
       body = await request.json();
     } catch {
-      return jsonWithCors(
-        request,
+      return NextResponse.json(
         { ok: false, error: "Invalid JSON request payload." },
         { status: 400 }
       );
@@ -34,8 +25,7 @@ export async function POST(request) {
 
     const customerCheck = validateCustomerPayload(body?.customer);
     if (!customerCheck.ok) {
-      return jsonWithCors(
-        request,
+      return NextResponse.json(
         { ok: false, error: customerCheck.error },
         { status: 400 }
       );
@@ -43,39 +33,21 @@ export async function POST(request) {
 
     const cartCalc = calculateAuthoritativeCart(body?.items);
     if (!cartCalc.ok) {
-      return jsonWithCors(
-        request,
+      return NextResponse.json(
         { ok: false, error: cartCalc.error },
         { status: 400 }
       );
     }
 
-    let razorpayBundle;
-    try {
-      razorpayBundle = createRazorpayClient();
-    } catch (configError) {
-      return jsonWithCors(
-        request,
-        {
-          ok: false,
-          error:
-            configError?.message ||
-            "Payment gateway is not configured on the server.",
-        },
-        { status: 503 }
-      );
-    }
-
-    const { client, keyId } = razorpayBundle;
+    const { client, keyId } = createRazorpayClient();
     const receipt = `rcpt_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`;
 
     const razorpayOrder = await client.orders.create({
       amount: cartCalc.amountInPaise,
       currency: cartCalc.currencyCode,
       receipt,
+      payment_capture: 1,
       notes: {
-        customerName: customerCheck.customer.fullName.slice(0, 60),
-        customerEmail: customerCheck.customer.email.slice(0, 60),
         itemCount: String(cartCalc.totalQuantity),
       },
     });
@@ -84,10 +56,10 @@ export async function POST(request) {
       razorpayOrderId: razorpayOrder.id,
       amountInPaise: cartCalc.amountInPaise,
       items: cartCalc.items,
+      customer: customerCheck.customer,
     });
 
-    return jsonWithCors(
-      request,
+    return NextResponse.json(
       {
         ok: true,
         keyId,
@@ -107,32 +79,10 @@ export async function POST(request) {
       { status: 200 }
     );
   } catch (error) {
-    const statusCode =
-      typeof error?.statusCode === "number" &&
-      error.statusCode >= 400 &&
-      error.statusCode < 600
-        ? error.statusCode
-        : 500;
-    const rawDescription =
-      error?.error?.description ||
-      error?.message ||
-      "Unable to initialize Razorpay order. Please try again.";
-
-    console.error("[Razorpay create-order]", {
-      statusCode,
-      code: error?.error?.code,
-      description: rawDescription,
-    });
-
-    const message =
-      statusCode === 401
-        ? "Razorpay authentication failed. Please verify RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in your server environment and restart."
-        : rawDescription;
-
-    return jsonWithCors(
-      request,
-      { ok: false, error: message },
-      { status: statusCode }
+    return handleRazorpayRouteError(
+      "create-order",
+      error,
+      "Unable to initialize Razorpay order. Please try again."
     );
   }
 }

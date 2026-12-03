@@ -102,8 +102,8 @@ function buildHydratedCart(cartItems, products) {
 }
 
 export function CartProvider({ children }) {
-  const [products] = useState(DEFAULT_PRODUCTS);
-  const [categories] = useState(DEFAULT_CATEGORIES);
+  const products = DEFAULT_PRODUCTS;
+  const categories = DEFAULT_CATEGORIES;
   const [cartItems, setCartItems] = useState([]);
   const [wishlist, setWishlist] = useState([]);
   const [preferences, setPreferences] = useState(DEFAULT_PREFERENCES);
@@ -201,11 +201,6 @@ export function CartProvider({ children }) {
     setCartItems((prev) => prev.filter((item) => item.variantId !== variantId));
   }, []);
 
-  const clearCart = useCallback(() => {
-    setError(null);
-    setCartItems([]);
-  }, []);
-
   const toggleWishlist = useCallback((productId) => {
     if (!productId) return;
     setWishlist((prev) =>
@@ -224,10 +219,6 @@ export function CartProvider({ children }) {
     setPreferences((prev) => ({
       ...prev,
       ...partialPreferences,
-      customer: {
-        ...prev.customer,
-        ...(partialPreferences?.customer || {}),
-      },
     }));
   }, []);
 
@@ -275,14 +266,11 @@ export function CartProvider({ children }) {
         setIsOpen,
         openCart,
         closeCart,
-        isPending: false,
-        pendingLineId: null,
         error,
         clearError,
         addItem,
         updateQuantity,
         removeItem,
-        clearCart,
         wishlist,
         wishlistCount,
         toggleWishlist,
@@ -305,5 +293,3 @@ export function useCart() {
   }
   return ctx;
 }
-
-export const useStore = useCart;

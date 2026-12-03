@@ -17,8 +17,7 @@ export function ProductSortSelect({ basePath, options, currentSort }) {
     if (!nextSort || nextSort === currentSort) return;
     const params = new URLSearchParams(searchParams.toString());
     params.set("sort", nextSort);
-    params.delete("after");
-    params.delete("before");
+    params.delete("page");
     router.push(`${basePath}?${params.toString()}`);
   }
 

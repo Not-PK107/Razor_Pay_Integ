@@ -4,7 +4,7 @@ import { Suspense, useEffect } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Package, Search, X } from "lucide-react";
-import { useStore } from "@/components/cart/CartProvider";
+import { useCart } from "@/components/cart/CartProvider";
 import { filterAndSortProducts } from "@/lib/catalog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -40,7 +40,7 @@ export function ProductsCatalogClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { products, categories, isHydrated, preferences, updatePreferences } =
-    useStore();
+    useCart();
 
   const queryText = (searchParams.get("q") || "").trim();
   const categoryParam = (searchParams.get("category") || "").trim();
