@@ -302,6 +302,11 @@ test("POST /api/razorpay/verify-payment enforces input guards, HMAC signature, o
     });
     assert.equal(unauthStatus.status, 401);
 
+    const missingOrderId = await orderStatusGET({
+      url: "http://localhost:3000/api/razorpay/order-status",
+    });
+    assert.equal(missingOrderId.status, 400);
+
     const authStatus = await orderStatusGET({
       url: `http://localhost:3000/api/razorpay/order-status?orderId=${okData.order.id}`,
       cookies: {
@@ -314,6 +319,18 @@ test("POST /api/razorpay/verify-payment enforces input guards, HMAC signature, o
     const statusData = await authStatus.json();
     assert.equal(statusData.ok, true);
     assert.equal(statusData.order.id, okData.order.id);
+
+    // Valid cookie for an order not present in store returns 404
+    delete globalThis.__shopVerifiedRazorpayStore;
+    const missingFromStore = await orderStatusGET({
+      url: `http://localhost:3000/api/razorpay/order-status?orderId=${okData.order.id}`,
+      cookies: {
+        get(name) {
+          return name === RECEIPT_COOKIE_NAME ? { value: receiptCookie } : undefined;
+        },
+      },
+    });
+    assert.equal(missingFromStore.status, 404);
   });
 });
 
@@ -762,6 +779,85 @@ test("POST /api/razorpay/webhook verifies webhook signature, reconciles pending 
     assert.equal(recoverData.duplicate, true);
     assert.equal(recoverData.order.verifiedVia, "webhook");
     assert.equal(recoverData.order.totalAmount, 4398);
+
+    // Ignored webhook events return 200 without locking
+    const ignoredWh = await webhookPOST(
+      makeWebhookRequest({ event: "refund.processed", payload: {} })
+    );
+    assert.equal(ignoredWh.status, 200);
+    assert.equal((await ignoredWh.json()).ignored, true);
+
+    // Webhook payment without pendingOrder still marks processed and allows client verify-payment to backfill order
+    globalThis.__mockRazorpayFactory = () => ({
+      orders: {
+        async create(payload) {
+          return {
+            id: "order_wh_no_pending",
+            amount: payload.amount,
+            currency: payload.currency,
+            receipt: payload.receipt,
+          };
+        },
+      },
+      payments: {
+        async fetch(paymentId) {
+          return {
+            id: paymentId,
+            order_id: "order_wh_no_pending",
+            amount: 439800,
+            currency: "INR",
+            status: "captured",
+            method: "card",
+          };
+        },
+      },
+    });
+    const noPendingOrderRes = await createOrderPOST(
+      jsonRequest({ customer: VALID_CUSTOMER, items: VALID_ITEMS })
+    );
+    const noPendingData = await noPendingOrderRes.json();
+    // Simulate pending order evicted/expired on server before webhook fires
+    globalThis.__shopVerifiedRazorpayStore.pendingOrders.delete(noPendingData.razorpayOrderId);
+
+    const orderPaidWh = await webhookPOST(
+      makeWebhookRequest({
+        event: "order.paid",
+        payload: {
+          order: { entity: { id: noPendingData.razorpayOrderId } },
+          payment: {
+            entity: {
+              id: "pay_wh_nopending",
+              order_id: noPendingData.razorpayOrderId,
+              amount: 439800,
+              currency: "INR",
+              status: "captured",
+              method: "card",
+            },
+          },
+        },
+      })
+    );
+    assert.equal(orderPaidWh.status, 200);
+    assert.equal((await orderPaidWh.json()).reconciled, false);
+
+    const backfillVerify = await verifyPaymentPOST(
+      jsonRequest({
+        razorpay_order_id: noPendingData.razorpayOrderId,
+        razorpay_payment_id: "pay_wh_nopending",
+        razorpay_signature: signRazorpay(
+          noPendingData.razorpayOrderId,
+          "pay_wh_nopending",
+          process.env.RAZORPAY_KEY_SECRET
+        ),
+        orderToken: noPendingData.orderToken,
+        items: VALID_ITEMS,
+        customer: VALID_CUSTOMER,
+      })
+    );
+    assert.equal(backfillVerify.status, 409);
+    const backfillData = await backfillVerify.json();
+    assert.equal(backfillData.duplicate, true);
+    assert.equal(backfillData.order.id, `ord_${noPendingData.razorpayOrderId}`);
 
     // Missing webhook secret returns 503
     delete process.env.RAZORPAY_WEBHOOK_SECRET;

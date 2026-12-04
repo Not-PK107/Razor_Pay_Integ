@@ -188,3 +188,56 @@ test("Redis REST order store handles distributed locks, duplicates, and order pe
     delete globalThis.__shopVerifiedRazorpayStore;
   }
 });
+
+test("file-backed store recovers cleanly from corrupt JSON and Redis store fails closed on upstream error", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "shop-corrupt-test-"));
+  const storePath = path.join(tmpDir, "corrupt.json");
+  const prevPath = process.env.RAZORPAY_STORE_PATH;
+  const prevUrl = process.env.UPSTASH_REDIS_REST_URL;
+  const prevToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+  const prevFetch = globalThis.fetch;
+
+  try {
+    fs.writeFileSync(storePath, "{not valid json", "utf8");
+    process.env.RAZORPAY_STORE_PATH = storePath;
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    delete process.env.UPSTASH_REDIS_REST_TOKEN;
+    delete globalThis.__shopVerifiedRazorpayStore;
+
+    assert.equal(await getVerifiedOrder("ord_missing"), null);
+    assert.deepEqual(
+      await acquireDurablePaymentLock({ orderId: "ord_ok", paymentId: "pay_ok" }),
+      { ok: true }
+    );
+    await releaseDurablePaymentLock({ orderId: "ord_ok", paymentId: "pay_ok" });
+
+    // Redis outage should fail closed with 503 and release local in-flight lock
+    process.env.UPSTASH_REDIS_REST_URL = "https://mock-redis.upstash.io";
+    process.env.UPSTASH_REDIS_REST_TOKEN = "mock_token_123";
+    delete globalThis.__shopVerifiedRazorpayStore;
+    globalThis.fetch = async () => new Response("Internal error", { status: 500 });
+
+    await assert.rejects(
+      () => acquireDurablePaymentLock({ orderId: "ord_err", paymentId: "pay_err" }),
+      (err) => err.statusCode === 503
+    );
+
+    // Local lock must have been released on Redis failure
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    delete process.env.UPSTASH_REDIS_REST_TOKEN;
+    assert.deepEqual(
+      await acquireDurablePaymentLock({ orderId: "ord_err", paymentId: "pay_err" }),
+      { ok: true }
+    );
+  } finally {
+    globalThis.fetch = prevFetch;
+    if (prevPath === undefined) delete process.env.RAZORPAY_STORE_PATH;
+    else process.env.RAZORPAY_STORE_PATH = prevPath;
+    if (prevUrl === undefined) delete process.env.UPSTASH_REDIS_REST_URL;
+    else process.env.UPSTASH_REDIS_REST_URL = prevUrl;
+    if (prevToken === undefined) delete process.env.UPSTASH_REDIS_REST_TOKEN;
+    else process.env.UPSTASH_REDIS_REST_TOKEN = prevToken;
+    delete globalThis.__shopVerifiedRazorpayStore;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

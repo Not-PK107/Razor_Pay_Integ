@@ -3,15 +3,19 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   acquirePaymentProcessingLock,
+  buildUpdatedReceiptCookieValue,
   createOrderIntegrityToken,
   createRazorpayClient,
   getRazorpayCredentials,
+  getRazorpayWebhookSecret,
   handleRazorpayRouteError,
+  hasValidReceiptCookieAccess,
   isDuplicatePaymentOrOrder,
   markPaymentAndOrderProcessed,
   releasePaymentProcessingLock,
   verifyOrderIntegrityToken,
   verifyRazorpaySignature,
+  verifyRazorpayWebhookSignature,
 } from "../../src/lib/razorpay.js";
 
 function withEnv(vars, fn) {
@@ -175,8 +179,18 @@ test("order integrity token verifies canonical payload, rejects tampering, expir
         false
       );
 
-      // Malformed tokens
-      for (const badToken of ["", null, undefined, "v2.9999999999999.abc", "v1.notanumber.abc", "v1.9999999999999", "v1.1."]) {
+      // Malformed tokens (including non-decimal expiry exponents/hex)
+      for (const badToken of [
+        "",
+        null,
+        undefined,
+        "v2.9999999999999.abc",
+        "v1.notanumber.abc",
+        "v1.1e15.abc",
+        "v1.0xff.abc",
+        "v1.9999999999999",
+        "v1.1.",
+      ]) {
         assert.equal(
           verifyOrderIntegrityToken(badToken, {
             razorpayOrderId: "order_123",
@@ -351,4 +365,55 @@ test("handleRazorpayRouteError sanitizes upstream messages and maps HTTP status 
   } finally {
     console.error = originalConsoleError;
   }
+});
+
+test("webhook signature verification and receipt access cookies validate inputs, tampering, and bounds", () => {
+  withEnv(
+    {
+      RAZORPAY_KEY_ID: "rzp_test_key",
+      RAZORPAY_KEY_SECRET: "receipt_secret_123",
+      RAZORPAY_WEBHOOK_SECRET: undefined,
+    },
+    () => {
+      assert.throws(() => getRazorpayWebhookSecret(), (err) => err.statusCode === 503);
+    }
+  );
+
+  withEnv(
+    {
+      RAZORPAY_KEY_ID: "rzp_test_key",
+      RAZORPAY_KEY_SECRET: "receipt_secret_123",
+      RAZORPAY_WEBHOOK_SECRET: "whsec_real_123",
+    },
+    () => {
+      const rawBody = JSON.stringify({ event: "payment.captured" });
+      const validWhSig = crypto
+        .createHmac("sha256", "whsec_real_123")
+        .update(rawBody)
+        .digest("hex");
+
+      assert.equal(verifyRazorpayWebhookSignature({ rawBody, signature: validWhSig }), true);
+      assert.equal(verifyRazorpayWebhookSignature({ rawBody, signature: ` ${validWhSig} ` }), true);
+      assert.equal(verifyRazorpayWebhookSignature({ rawBody, signature: "0".repeat(64) }), false);
+      assert.equal(verifyRazorpayWebhookSignature({ rawBody: "", signature: validWhSig }), false);
+
+      let cookieVal = "";
+      for (let i = 1; i <= 12; i++) {
+        cookieVal = buildUpdatedReceiptCookieValue(cookieVal, {
+          orderId: `ord_order_${i}`,
+          razorpayOrderId: `order_${i}`,
+        });
+      }
+      // Bounded to last 10 entries: oldest (1, 2) evicted, newest (12) valid
+      assert.equal(hasValidReceiptCookieAccess(cookieVal, "ord_order_1"), false);
+      assert.equal(hasValidReceiptCookieAccess(cookieVal, "ord_order_2"), false);
+      assert.equal(hasValidReceiptCookieAccess(cookieVal, "ord_order_12"), true);
+      assert.equal(hasValidReceiptCookieAccess(cookieVal, "order_12"), true);
+
+      // Tampering cookie payload invalidates access
+      const tampered = cookieVal.replace("ord_order_12", "ord_order_99");
+      assert.equal(hasValidReceiptCookieAccess(tampered, "ord_order_99"), false);
+      assert.equal(hasValidReceiptCookieAccess("not-json", "ord_order_12"), false);
+    }
+  );
 });

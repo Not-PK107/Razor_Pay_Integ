@@ -209,60 +209,49 @@ export default function CheckoutPage() {
 
   const cartLines = cart?.lines ?? [];
   const pendingSummary =
-    cartLines.length === 0 && pendingVerification?.items?.length
+    pendingVerification?.items?.length
       ? calculateAuthoritativeCart(pendingVerification.items)
       : null;
+  const usePendingSummary = Boolean(pendingVerification && pendingSummary?.ok);
 
-  const lines =
-    cartLines.length > 0
-      ? cartLines
-      : pendingSummary?.ok
-        ? pendingSummary.items.map((item) => ({
-            id: item.id,
-            quantity: item.quantity,
-            cost: {
-              totalAmount: {
-                amount: String(item.lineTotal),
-                currencyCode: item.currencyCode,
-              },
-            },
-            merchandise: {
-              title: item.variantTitle,
-              image: item.image,
-              product: { title: item.title },
-            },
-          }))
-        : [];
+  const lines = usePendingSummary
+    ? pendingSummary.items.map((item) => ({
+        id: item.id,
+        quantity: item.quantity,
+        cost: {
+          totalAmount: {
+            amount: String(item.lineTotal),
+            currencyCode: item.currencyCode,
+          },
+        },
+        merchandise: {
+          title: item.variantTitle,
+          image: item.image,
+          product: { title: item.title },
+        },
+      }))
+    : cartLines;
 
-  const subtotal =
-    cartLines.length > 0
-      ? cart?.cost?.subtotalAmount
-      : pendingSummary?.ok
-        ? {
-            amount: String(pendingSummary.subtotalAmount),
-            currencyCode: pendingSummary.currencyCode,
-          }
-        : cart?.cost?.subtotalAmount;
+  const subtotal = usePendingSummary
+    ? {
+        amount: String(pendingSummary.subtotalAmount),
+        currencyCode: pendingSummary.currencyCode,
+      }
+    : cart?.cost?.subtotalAmount;
 
-  const shipping =
-    cartLines.length > 0
-      ? cart?.cost?.shippingAmount
-      : pendingSummary?.ok
-        ? {
-            amount: String(pendingSummary.shippingAmount),
-            currencyCode: pendingSummary.currencyCode,
-          }
-        : cart?.cost?.shippingAmount;
+  const shipping = usePendingSummary
+    ? {
+        amount: String(pendingSummary.shippingAmount),
+        currencyCode: pendingSummary.currencyCode,
+      }
+    : cart?.cost?.shippingAmount;
 
-  const total =
-    cartLines.length > 0
-      ? cart?.cost?.totalAmount
-      : pendingSummary?.ok
-        ? {
-            amount: String(pendingSummary.totalAmount),
-            currencyCode: pendingSummary.currencyCode,
-          }
-        : cart?.cost?.totalAmount;
+  const total = usePendingSummary
+    ? {
+        amount: String(pendingSummary.totalAmount),
+        currencyCode: pendingSummary.currencyCode,
+      }
+    : cart?.cost?.totalAmount;
 
   const subtotalNumeric = Number(subtotal?.amount || 0);
   const fieldsDisabled = isSubmitting || Boolean(pendingVerification);

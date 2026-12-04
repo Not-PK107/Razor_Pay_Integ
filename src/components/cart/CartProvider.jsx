@@ -190,27 +190,31 @@ export function CartProvider({ children }) {
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    const storedCart = sanitizeStoredCartItems(
-      readStorage(STORAGE_KEYS.CART, []),
-      products
-    );
-    const storedWishlist = sanitizeStoredWishlist(
-      readStorage(STORAGE_KEYS.WISHLIST, []),
-      products
-    );
-    const storedPreferences = sanitizeStoredPreferences(
-      readStorage(STORAGE_KEYS.PREFERENCES, DEFAULT_PREFERENCES)
-    );
-    const storedOrders = sanitizeStoredOrders(
-      readStorage(STORAGE_KEYS.ORDERS, [])
-    );
+    const syncFromStorage = () => {
+      setCartItems(
+        sanitizeStoredCartItems(readStorage(STORAGE_KEYS.CART, []), products)
+      );
+      setWishlist(
+        sanitizeStoredWishlist(readStorage(STORAGE_KEYS.WISHLIST, []), products)
+      );
+      setPreferences(
+        sanitizeStoredPreferences(
+          readStorage(STORAGE_KEYS.PREFERENCES, DEFAULT_PREFERENCES)
+        )
+      );
+      setOrders(sanitizeStoredOrders(readStorage(STORAGE_KEYS.ORDERS, [])));
+      setIsHydrated(true);
+    };
 
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setCartItems(storedCart);
-    setWishlist(storedWishlist);
-    setPreferences(storedPreferences);
-    setOrders(storedOrders);
-    setIsHydrated(true);
+    syncFromStorage();
+
+    const handleStorageEvent = (event) => {
+      if (!event.key || Object.values(STORAGE_KEYS).includes(event.key)) {
+        syncFromStorage();
+      }
+    };
+    window.addEventListener("storage", handleStorageEvent);
+    return () => window.removeEventListener("storage", handleStorageEvent);
   }, [products]);
 
   useEffect(() => {

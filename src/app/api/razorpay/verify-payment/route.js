@@ -117,10 +117,44 @@ export async function POST(request) {
       paymentId: razorpayPaymentId,
     });
     if (!lock.ok) {
-      const existingOrder =
+      let existingOrder =
         lock.reason === "duplicate"
           ? await getVerifiedOrder(razorpayOrderId)
           : null;
+
+      if (lock.reason === "duplicate" && !existingOrder) {
+        const { client } = createRazorpayClient();
+        const fetched = await client.payments.fetch(razorpayPaymentId);
+        if (
+          fetched &&
+          fetched.order_id === razorpayOrderId &&
+          Number(fetched.amount) === cartCalc.amountInPaise &&
+          fetched.currency === cartCalc.currencyCode &&
+          fetched.status === "captured"
+        ) {
+          existingOrder = buildVerifiedOrder({
+            razorpayOrderId,
+            razorpayPaymentId,
+            paymentMethod: fetched.method || "razorpay",
+            summary: {
+              currencyCode: cartCalc.currencyCode,
+              totalQuantity: cartCalc.totalQuantity,
+              subtotalAmount: cartCalc.subtotalAmount,
+              shippingAmount: cartCalc.shippingAmount,
+              totalAmount: cartCalc.totalAmount,
+            },
+            items: cartCalc.items,
+            customer: customerCheck.customer,
+            verifiedVia: "checkout",
+          });
+          await markDurablePaymentProcessed({
+            orderId: razorpayOrderId,
+            paymentId: razorpayPaymentId,
+            order: existingOrder,
+          });
+        }
+      }
+
       const dupResponse = NextResponse.json(
         {
           ok: false,

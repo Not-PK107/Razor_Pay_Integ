@@ -111,6 +111,10 @@ test("ProductsCatalogClient normalizes case-insensitive category and 'all' URL p
     const emptyHtml = renderWithCart(React.createElement(ProductsCatalogClient));
     assert.match(emptyHtml, /No matching products found/);
     assert.match(emptyHtml, /Reset Filters/);
+
+    globalThis.__mockSearchParams = "page=1.8";
+    const fractionalPageHtml = renderWithCart(React.createElement(ProductsCatalogClient));
+    assert.match(fractionalPageHtml, /8 products/);
   } finally {
     delete globalThis.__mockSearchParams;
   }
@@ -149,6 +153,8 @@ test("ProductCard renders sale badge only when compareAtPrice > minPrice and han
   const saleProduct = DEFAULT_PRODUCTS.find((p) => p.id === "prod_studio_anc_headphones");
   const saleHtml = renderWithCart(React.createElement(ProductCard, { product: saleProduct }));
   assert.match(saleHtml, /Sale/);
+  assert.match(saleHtml, /bg-primary/);
+  assert.match(saleHtml, /px-2/);
 
   const nonSaleProduct = DEFAULT_PRODUCTS.find((p) => p.id === "prod_monolith_keyboard");
   const nonSaleHtml = renderWithCart(

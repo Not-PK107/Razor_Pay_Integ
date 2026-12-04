@@ -177,6 +177,12 @@ function serializeStoreSnapshot(store) {
 function applyDiskSnapshot(store, parsed) {
   if (!parsed || typeof parsed !== "object") return;
 
+  store.paymentIds.clear();
+  store.orderIds.clear();
+  store.pendingOrders.clear();
+  store.verifiedOrders.clear();
+  store.orderByRazorpayId.clear();
+
   if (Array.isArray(parsed.paymentIds)) {
     for (const [key, val] of parsed.paymentIds) {
       if (typeof key === "string" && key) {

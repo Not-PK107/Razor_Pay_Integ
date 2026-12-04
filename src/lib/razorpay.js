@@ -67,7 +67,10 @@ function canonicalizeItems(items = []) {
       variantId: String(item.variantId || "").trim(),
       quantity: Number(item.quantity),
     }))
-    .sort((a, b) => a.variantId.localeCompare(b.variantId));
+    .sort(
+      (a, b) =>
+        a.variantId.localeCompare(b.variantId) || a.quantity - b.quantity
+    );
 }
 
 function canonicalizeCustomer(customer = {}) {
@@ -141,6 +144,7 @@ export function verifyOrderIntegrityToken(
   if (typeof token !== "string" || !token) return false;
   const parts = token.split(".");
   if (parts.length !== 3 || parts[0] !== "v1") return false;
+  if (!/^\d+$/.test(parts[1])) return false;
 
   const expiresAt = Number(parts[1]);
   const providedSig = parts[2];
@@ -263,6 +267,21 @@ export function hasValidReceiptCookieAccess(cookieValue, targetIdentifier) {
   );
 }
 
+function isHttpsRequest(request) {
+  try {
+    const forwardedProto = request?.headers?.get?.("x-forwarded-proto") || "";
+    if (forwardedProto.split(",")[0].trim().toLowerCase() === "https") {
+      return true;
+    }
+    if (request?.url && new URL(request.url).protocol === "https:") {
+      return true;
+    }
+  } catch {
+    // Ignore malformed URLs in tests
+  }
+  return false;
+}
+
 export function attachReceiptCookie(response, request, order) {
   if (!response || !order?.id || !order?.razorpayOrderId) return response;
   try {
@@ -274,7 +293,7 @@ export function attachReceiptCookie(response, request, order) {
     response.cookies.set(RECEIPT_COOKIE_NAME, nextValue, {
       httpOnly: true,
       sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
+      secure: isHttpsRequest(request),
       path: "/",
       maxAge: Math.floor(RECEIPT_TOKEN_TTL_MS / 1000),
     });
