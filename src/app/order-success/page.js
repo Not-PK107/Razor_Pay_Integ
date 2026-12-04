@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -29,9 +29,11 @@ import { formatMoney } from "@/lib/format";
 function OrderSuccessContent() {
   const searchParams = useSearchParams();
   const orderId = searchParams.get("orderId") || "";
-  const { isHydrated, orders } = useCart();
+  const { isHydrated, orders, recordVerifiedOrder } = useCart();
+  const [serverOrder, setServerOrder] = useState(null);
+  const [isFetchingServerOrder, setIsFetchingServerOrder] = useState(false);
 
-  const order = orderId
+  const localOrder = orderId
     ? orders.find(
         (entry) =>
           entry.id === orderId ||
@@ -40,7 +42,38 @@ function OrderSuccessContent() {
       )
     : null;
 
-  if (!isHydrated) {
+  useEffect(() => {
+    if (!isHydrated || !orderId || localOrder) return;
+    let cancelled = false;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setIsFetchingServerOrder(true);
+
+    fetch(`/api/razorpay/order-status?orderId=${encodeURIComponent(orderId)}`, {
+      credentials: "same-origin",
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled) return;
+        if (data?.ok && data.order) {
+          setServerOrder(data.order);
+          recordVerifiedOrder(data.order, { clearCart: false });
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) {
+          setIsFetchingServerOrder(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isHydrated, orderId, localOrder, recordVerifiedOrder]);
+
+  const order = localOrder || serverOrder;
+
+  if (!isHydrated || (isFetchingServerOrder && !order)) {
     return (
       <div className="storefront-container storefront-section max-w-3xl space-y-6">
         <Skeleton className="h-28 w-full rounded-4xl" />

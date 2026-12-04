@@ -158,7 +158,7 @@
     @apply border-border outline-ring/50;
   }
   html {
-    @apply scroll-smooth font-serif;
+    @apply scroll-smooth font-sans;
   }
   body {
     @apply antialiased selection:bg-primary selection:text-primary-foreground bg-background text-foreground;

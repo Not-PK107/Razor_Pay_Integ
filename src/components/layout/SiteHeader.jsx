@@ -85,7 +85,7 @@ export function SiteHeader({ shopName = "Shop" }) {
                     placeholder="Search products..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="pl-9"
+                    className="border-border bg-background pr-3 pl-9"
                   />
                 </form>
 
@@ -230,6 +230,7 @@ export function SiteHeader({ shopName = "Shop" }) {
                   placeholder="Search products..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
+                  className="border-border bg-background px-3"
                 />
                 <Button type="submit">Search</Button>
               </form>

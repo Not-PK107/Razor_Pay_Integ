@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -10,13 +10,23 @@ import {
   ArrowRight,
   Lock,
   Loader2,
+  RefreshCw,
   ShieldCheck,
   ShoppingBag,
 } from "lucide-react";
 import { useCart } from "@/components/cart/CartProvider";
 import { SHOP_INFO } from "@/lib/catalog";
 import { formatMoney } from "@/lib/format";
-import { FREE_SHIPPING_THRESHOLD } from "@/lib/pricing";
+import {
+  FREE_SHIPPING_THRESHOLD,
+  calculateAuthoritativeCart,
+} from "@/lib/pricing";
+import {
+  STORAGE_KEYS,
+  readStorage,
+  removeStorage,
+  writeStorage,
+} from "@/lib/storage";
 import { validateCustomerPayload } from "@/lib/validation";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -123,14 +133,139 @@ export default function CheckoutPage() {
   const [statusMessage, setStatusMessage] = useState(null);
   const [error, setError] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [pendingVerification, setPendingVerification] = useState(null);
 
   const paymentLockRef = useRef(false);
 
-  const lines = cart?.lines ?? [];
-  const subtotal = cart?.cost?.subtotalAmount;
-  const shipping = cart?.cost?.shippingAmount;
-  const total = cart?.cost?.totalAmount;
+  useEffect(() => {
+    if (!isHydrated) return;
+    const saved = readStorage(STORAGE_KEYS.PENDING_VERIFICATION, null);
+    if (
+      saved &&
+      typeof saved === "object" &&
+      saved.razorpay_order_id &&
+      saved.razorpay_payment_id &&
+      saved.razorpay_signature &&
+      saved.orderToken &&
+      Array.isArray(saved.items) &&
+      saved.customer
+    ) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setPendingVerification(saved);
+      setForm((prev) => ({ ...prev, ...saved.customer }));
+      setError(
+        "A previous payment was received by Razorpay and still needs server verification. Click Retry Verification below so you are not charged again."
+      );
+    }
+  }, [isHydrated]);
+
+  function savePendingVerification(payload) {
+    setPendingVerification(payload);
+    writeStorage(STORAGE_KEYS.PENDING_VERIFICATION, payload);
+  }
+
+  function clearPendingVerification() {
+    setPendingVerification(null);
+    removeStorage(STORAGE_KEYS.PENDING_VERIFICATION);
+  }
+
+  async function verifyCapturedPayment(verificationPayload) {
+    paymentLockRef.current = true;
+    setIsSubmitting(true);
+    setError(null);
+    setStatusMessage("Verifying payment signature with server...");
+
+    try {
+      const { response: verifyResponse, data: verifyData } =
+        await postPaymentJson("/api/razorpay/verify-payment", verificationPayload);
+
+      const resolvedOrder =
+        verifyData?.order && (verifyResponse.ok || verifyData?.duplicate)
+          ? verifyData.order
+          : null;
+
+      if (!resolvedOrder) {
+        throw new Error(
+          verifyData?.error ||
+            "Payment verification failed. Please retry verification before placing a new order."
+        );
+      }
+
+      clearPendingVerification();
+      recordVerifiedOrder(resolvedOrder);
+      router.push(
+        `/order-success?orderId=${encodeURIComponent(resolvedOrder.id)}`
+      );
+    } catch (verifyError) {
+      paymentLockRef.current = false;
+      setIsSubmitting(false);
+      setStatusMessage(null);
+      setError(
+        verifyError?.message ||
+          "Payment could not be verified. Please retry verification using your saved payment reference."
+      );
+    }
+  }
+
+  const cartLines = cart?.lines ?? [];
+  const pendingSummary =
+    cartLines.length === 0 && pendingVerification?.items?.length
+      ? calculateAuthoritativeCart(pendingVerification.items)
+      : null;
+
+  const lines =
+    cartLines.length > 0
+      ? cartLines
+      : pendingSummary?.ok
+        ? pendingSummary.items.map((item) => ({
+            id: item.id,
+            quantity: item.quantity,
+            cost: {
+              totalAmount: {
+                amount: String(item.lineTotal),
+                currencyCode: item.currencyCode,
+              },
+            },
+            merchandise: {
+              title: item.variantTitle,
+              image: item.image,
+              product: { title: item.title },
+            },
+          }))
+        : [];
+
+  const subtotal =
+    cartLines.length > 0
+      ? cart?.cost?.subtotalAmount
+      : pendingSummary?.ok
+        ? {
+            amount: String(pendingSummary.subtotalAmount),
+            currencyCode: pendingSummary.currencyCode,
+          }
+        : cart?.cost?.subtotalAmount;
+
+  const shipping =
+    cartLines.length > 0
+      ? cart?.cost?.shippingAmount
+      : pendingSummary?.ok
+        ? {
+            amount: String(pendingSummary.shippingAmount),
+            currencyCode: pendingSummary.currencyCode,
+          }
+        : cart?.cost?.shippingAmount;
+
+  const total =
+    cartLines.length > 0
+      ? cart?.cost?.totalAmount
+      : pendingSummary?.ok
+        ? {
+            amount: String(pendingSummary.totalAmount),
+            currencyCode: pendingSummary.currencyCode,
+          }
+        : cart?.cost?.totalAmount;
+
   const subtotalNumeric = Number(subtotal?.amount || 0);
+  const fieldsDisabled = isSubmitting || Boolean(pendingVerification);
 
   function handleFieldChange(field, value) {
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -139,6 +274,11 @@ export default function CheckoutPage() {
   async function handleCheckoutSubmit(event) {
     event.preventDefault();
     if (paymentLockRef.current || isSubmitting) return;
+
+    if (pendingVerification) {
+      await verifyCapturedPayment(pendingVerification);
+      return;
+    }
 
     setError(null);
     setStatusMessage(null);
@@ -171,11 +311,12 @@ export default function CheckoutPage() {
         variantId: item.variantId,
         quantity: item.quantity,
       }));
+      const customerSnapshot = validation.customer;
 
       const { response: createResponse, data: createData } =
         await postPaymentJson("/api/razorpay/create-order", {
           items: itemsPayload,
-          customer: form,
+          customer: customerSnapshot,
         });
 
       if (!createResponse.ok || !createData.ok) {
@@ -195,13 +336,13 @@ export default function CheckoutPage() {
         description: `Order for ${createData.summary?.totalQuantity || lines.length} item(s)`,
         order_id: createData.razorpayOrderId,
         prefill: {
-          name: form.fullName.trim(),
-          email: form.email.trim(),
-          contact: form.phone.trim(),
+          name: customerSnapshot.fullName,
+          email: customerSnapshot.email,
+          contact: customerSnapshot.phone,
         },
         notes: {
-          shippingCity: form.city.trim(),
-          shippingPostalCode: form.postalCode.trim(),
+          shippingCity: customerSnapshot.city,
+          shippingPostalCode: customerSnapshot.postalCode,
         },
         theme: {
           color: "#1c1917",
@@ -219,39 +360,16 @@ export default function CheckoutPage() {
         },
         handler: async (razorpayResponse) => {
           lastFailureMessage = null;
-          setError(null);
-          setStatusMessage("Verifying payment signature with server...");
-          try {
-            const { response: verifyResponse, data: verifyData } =
-              await postPaymentJson("/api/razorpay/verify-payment", {
-                razorpay_order_id: razorpayResponse?.razorpay_order_id,
-                razorpay_payment_id: razorpayResponse?.razorpay_payment_id,
-                razorpay_signature: razorpayResponse?.razorpay_signature,
-                orderToken: createData.orderToken,
-                items: itemsPayload,
-                customer: form,
-              });
-
-            if (!verifyResponse.ok || !verifyData.ok || !verifyData.order) {
-              throw new Error(
-                verifyData.error ||
-                  "Payment verification failed. Please contact support with your payment ID."
-              );
-            }
-
-            recordVerifiedOrder(verifyData.order);
-            router.push(
-              `/order-success?orderId=${encodeURIComponent(verifyData.order.id)}`
-            );
-          } catch (verifyError) {
-            paymentLockRef.current = false;
-            setIsSubmitting(false);
-            setStatusMessage(null);
-            setError(
-              verifyError?.message ||
-                "Payment could not be verified. Your order was not confirmed."
-            );
-          }
+          const verificationPayload = {
+            razorpay_order_id: razorpayResponse?.razorpay_order_id,
+            razorpay_payment_id: razorpayResponse?.razorpay_payment_id,
+            razorpay_signature: razorpayResponse?.razorpay_signature,
+            orderToken: createData.orderToken,
+            items: itemsPayload,
+            customer: customerSnapshot,
+          };
+          savePendingVerification(verificationPayload);
+          await verifyCapturedPayment(verificationPayload);
         },
       });
 
@@ -302,7 +420,7 @@ export default function CheckoutPage() {
             <Skeleton className="h-80 w-full rounded-4xl" />
           </div>
         </div>
-      ) : lines.length === 0 ? (
+      ) : lines.length === 0 && !pendingVerification ? (
         <Empty className="border py-16">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -326,6 +444,51 @@ export default function CheckoutPage() {
           className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start"
         >
           <div className="space-y-6 lg:col-span-7">
+            {pendingVerification && (
+              <Alert>
+                <AlertCircle />
+                <AlertTitle>Pending Payment Verification</AlertTitle>
+                <AlertDescription className="space-y-3">
+                  <p>
+                    Payment{" "}
+                    <span className="font-mono text-xs text-foreground">
+                      {pendingVerification.razorpay_payment_id}
+                    </span>{" "}
+                    for order{" "}
+                    <span className="font-mono text-xs text-foreground">
+                      {pendingVerification.razorpay_order_id}
+                    </span>{" "}
+                    is waiting for server confirmation. Retry verification below
+                    without paying again.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={fieldsDisabled}
+                      onClick={() => verifyCapturedPayment(pendingVerification)}
+                      className="gap-1.5"
+                    >
+                      <RefreshCw className="size-3.5" />
+                      Retry Verification
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={fieldsDisabled}
+                      onClick={() => {
+                        clearPendingVerification();
+                        setError(null);
+                      }}
+                    >
+                      Discard &amp; Start Over
+                    </Button>
+                  </div>
+                </AlertDescription>
+              </Alert>
+            )}
+
             {error && (
               <Alert variant="destructive">
                 <AlertCircle />
@@ -350,7 +513,7 @@ export default function CheckoutPage() {
                     id="checkout-fullName"
                     type="text"
                     required
-                    disabled={isSubmitting}
+                    disabled={fieldsDisabled}
                     value={form.fullName}
                     onChange={(e) =>
                       handleFieldChange("fullName", e.target.value)
@@ -370,7 +533,7 @@ export default function CheckoutPage() {
                     id="checkout-email"
                     type="email"
                     required
-                    disabled={isSubmitting}
+                    disabled={fieldsDisabled}
                     value={form.email}
                     onChange={(e) => handleFieldChange("email", e.target.value)}
                     placeholder="aarav@example.com"
@@ -388,7 +551,7 @@ export default function CheckoutPage() {
                     id="checkout-phone"
                     type="tel"
                     required
-                    disabled={isSubmitting}
+                    disabled={fieldsDisabled}
                     value={form.phone}
                     onChange={(e) => handleFieldChange("phone", e.target.value)}
                     placeholder="9876543210"
@@ -406,7 +569,7 @@ export default function CheckoutPage() {
                     id="checkout-address1"
                     type="text"
                     required
-                    disabled={isSubmitting}
+                    disabled={fieldsDisabled}
                     value={form.addressLine1}
                     onChange={(e) =>
                       handleFieldChange("addressLine1", e.target.value)
@@ -425,7 +588,7 @@ export default function CheckoutPage() {
                   <Input
                     id="checkout-address2"
                     type="text"
-                    disabled={isSubmitting}
+                    disabled={fieldsDisabled}
                     value={form.addressLine2}
                     onChange={(e) =>
                       handleFieldChange("addressLine2", e.target.value)
@@ -445,7 +608,7 @@ export default function CheckoutPage() {
                     id="checkout-city"
                     type="text"
                     required
-                    disabled={isSubmitting}
+                    disabled={fieldsDisabled}
                     value={form.city}
                     onChange={(e) => handleFieldChange("city", e.target.value)}
                     placeholder="Bengaluru"
@@ -463,7 +626,7 @@ export default function CheckoutPage() {
                     id="checkout-state"
                     type="text"
                     required
-                    disabled={isSubmitting}
+                    disabled={fieldsDisabled}
                     value={form.state}
                     onChange={(e) => handleFieldChange("state", e.target.value)}
                     placeholder="Karnataka"
@@ -481,7 +644,7 @@ export default function CheckoutPage() {
                     id="checkout-postalCode"
                     type="text"
                     required
-                    disabled={isSubmitting}
+                    disabled={fieldsDisabled}
                     value={form.postalCode}
                     onChange={(e) =>
                       handleFieldChange("postalCode", e.target.value)
@@ -500,7 +663,7 @@ export default function CheckoutPage() {
                   <Input
                     id="checkout-notes"
                     type="text"
-                    disabled={isSubmitting}
+                    disabled={fieldsDisabled}
                     value={form.notes}
                     onChange={(e) => handleFieldChange("notes", e.target.value)}
                     placeholder="Call on arrival"
@@ -593,6 +756,11 @@ export default function CheckoutPage() {
                     <>
                       <Loader2 className="size-4 animate-spin" />
                       Processing Payment...
+                    </>
+                  ) : pendingVerification ? (
+                    <>
+                      <RefreshCw className="size-4" />
+                      Retry Payment Verification
                     </>
                   ) : (
                     <>

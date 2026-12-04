@@ -2,7 +2,10 @@ import crypto from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { POST as createOrderPOST } from "../../src/app/api/razorpay/create-order/route.js";
+import { GET as orderStatusGET } from "../../src/app/api/razorpay/order-status/route.js";
 import { POST as verifyPaymentPOST } from "../../src/app/api/razorpay/verify-payment/route.js";
+import { POST as webhookPOST } from "../../src/app/api/razorpay/webhook/route.js";
+import { RECEIPT_COOKIE_NAME } from "../../src/lib/razorpay.js";
 
 const VALID_CUSTOMER = {
   fullName: "Aarav Sharma",
@@ -36,11 +39,13 @@ function signRazorpay(orderId, paymentId, secret) {
 function withTestEnv(fn) {
   const prevId = process.env.RAZORPAY_KEY_ID;
   const prevSecret = process.env.RAZORPAY_KEY_SECRET;
+  const prevWebhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
   const prevFactory = globalThis.__mockRazorpayFactory;
   const prevConsoleError = console.error;
 
   process.env.RAZORPAY_KEY_ID = "rzp_test_route_key";
   process.env.RAZORPAY_KEY_SECRET = "route_test_secret_123";
+  process.env.RAZORPAY_WEBHOOK_SECRET = "webhook_test_secret_123";
   console.error = () => {};
   delete globalThis.__shopVerifiedRazorpayStore;
 
@@ -51,6 +56,8 @@ function withTestEnv(fn) {
       else process.env.RAZORPAY_KEY_ID = prevId;
       if (prevSecret === undefined) delete process.env.RAZORPAY_KEY_SECRET;
       else process.env.RAZORPAY_KEY_SECRET = prevSecret;
+      if (prevWebhookSecret === undefined) delete process.env.RAZORPAY_WEBHOOK_SECRET;
+      else process.env.RAZORPAY_WEBHOOK_SECRET = prevWebhookSecret;
       globalThis.__mockRazorpayFactory = prevFactory;
       console.error = prevConsoleError;
       delete globalThis.__shopVerifiedRazorpayStore;
@@ -270,7 +277,7 @@ test("POST /api/razorpay/verify-payment enforces input guards, HMAC signature, o
     assert.equal(okData.order.totalAmount, 4398);
     assert.equal(okData.order.paymentMethod, "upi");
 
-    // Duplicate replay returns 409 duplicate: true
+    // Duplicate replay returns 409 duplicate: true with recovered order
     const dupRes = await verifyPaymentPOST(
       jsonRequest({
         razorpay_order_id: razorpayOrderId,
@@ -284,6 +291,29 @@ test("POST /api/razorpay/verify-payment enforces input guards, HMAC signature, o
     assert.equal(dupRes.status, 409);
     const dupData = await dupRes.json();
     assert.equal(dupData.duplicate, true);
+    assert.equal(dupData.order.id, okData.order.id);
+
+    // Signed HttpOnly receipt cookie enables authorized order-status lookup
+    const receiptCookie = okRes.cookies.get(RECEIPT_COOKIE_NAME)?.value;
+    assert.ok(receiptCookie);
+
+    const unauthStatus = await orderStatusGET({
+      url: `http://localhost:3000/api/razorpay/order-status?orderId=${okData.order.id}`,
+    });
+    assert.equal(unauthStatus.status, 401);
+
+    const authStatus = await orderStatusGET({
+      url: `http://localhost:3000/api/razorpay/order-status?orderId=${okData.order.id}`,
+      cookies: {
+        get(name) {
+          return name === RECEIPT_COOKIE_NAME ? { value: receiptCookie } : undefined;
+        },
+      },
+    });
+    assert.equal(authStatus.status, 200);
+    const statusData = await authStatus.json();
+    assert.equal(statusData.ok, true);
+    assert.equal(statusData.order.id, okData.order.id);
   });
 });
 
@@ -563,5 +593,179 @@ test("POST /api/razorpay/verify-payment captures authorized payments and rejects
       );
       assert.equal(edgeRes.status, 400);
     }
+  });
+});
+
+test("POST /api/razorpay/webhook verifies webhook signature, reconciles pending orders, handles payment.failed, and deduplicates", async () => {
+  await withTestEnv(async () => {
+    globalThis.__mockRazorpayFactory = () => ({
+      orders: {
+        async create(payload) {
+          return {
+            id: "order_wh_001",
+            amount: payload.amount,
+            currency: payload.currency,
+            receipt: payload.receipt,
+          };
+        },
+      },
+      payments: {
+        async fetch(paymentId) {
+          return {
+            id: paymentId,
+            order_id: "order_wh_001",
+            amount: 439800,
+            currency: "INR",
+            status: "captured",
+            method: "upi",
+          };
+        },
+      },
+    });
+
+    const createRes = await createOrderPOST(
+      jsonRequest({ customer: VALID_CUSTOMER, items: VALID_ITEMS })
+    );
+    const { razorpayOrderId, orderToken } = await createRes.json();
+
+    const makeWebhookRequest = (payload, sigOverride) => {
+      const raw = JSON.stringify(payload);
+      const sig =
+        sigOverride !== undefined
+          ? sigOverride
+          : crypto
+              .createHmac("sha256", process.env.RAZORPAY_WEBHOOK_SECRET)
+              .update(raw)
+              .digest("hex");
+      return new Request("http://localhost:3000/api/razorpay/webhook", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(sig ? { "x-razorpay-signature": sig } : {}),
+        },
+        body: raw,
+      });
+    };
+
+    // Missing or invalid signature fails with 400
+    assert.equal((await webhookPOST(makeWebhookRequest({ event: "payment.captured" }, ""))).status, 400);
+    assert.equal((await webhookPOST(makeWebhookRequest({ event: "payment.captured" }, "bad_sig"))).status, 400);
+
+    // payment.failed must not lock out future payments on the same order
+    const failedEvent = await webhookPOST(
+      makeWebhookRequest({
+        event: "payment.failed",
+        payload: {
+          payment: {
+            entity: {
+              id: "pay_wh_failed",
+              order_id: razorpayOrderId,
+              error_description: "Insufficient funds",
+            },
+          },
+        },
+      })
+    );
+    assert.equal(failedEvent.status, 200);
+
+    // Amount mismatch on payment.captured fails with 400 and releases lock
+    globalThis.__mockRazorpayFactory = () => ({
+      payments: {
+        async fetch(paymentId) {
+          return {
+            id: paymentId,
+            order_id: razorpayOrderId,
+            amount: 100,
+            currency: "INR",
+            status: "captured",
+          };
+        },
+      },
+    });
+    const mismatchWh = await webhookPOST(
+      makeWebhookRequest({
+        event: "payment.captured",
+        payload: {
+          payment: {
+            entity: {
+              id: "pay_wh_001",
+              order_id: razorpayOrderId,
+              amount: 100,
+              currency: "INR",
+              status: "captured",
+            },
+          },
+        },
+      })
+    );
+    assert.equal(mismatchWh.status, 400);
+
+    // Valid payment.captured reconciles order
+    globalThis.__mockRazorpayFactory = () => ({
+      payments: {
+        async fetch(paymentId) {
+          return {
+            id: paymentId,
+            order_id: razorpayOrderId,
+            amount: 439800,
+            currency: "INR",
+            status: "captured",
+            method: "upi",
+          };
+        },
+      },
+    });
+    const capturedPayload = {
+      event: "payment.captured",
+      payload: {
+        payment: {
+          entity: {
+            id: "pay_wh_001",
+            order_id: razorpayOrderId,
+            amount: 439800,
+            currency: "INR",
+            status: "captured",
+            method: "upi",
+          },
+        },
+      },
+    };
+    const okWh = await webhookPOST(makeWebhookRequest(capturedPayload));
+    assert.equal(okWh.status, 200);
+    const okWhData = await okWh.json();
+    assert.equal(okWhData.ok, true);
+    assert.equal(okWhData.reconciled, true);
+
+    // Duplicate webhook returns 200 idempotently
+    const dupWh = await webhookPOST(makeWebhookRequest(capturedPayload));
+    assert.equal(dupWh.status, 200);
+    assert.equal((await dupWh.json()).duplicate, true);
+
+    // Subsequent client verify-payment recovers the reconciled order via 409 duplicate + order
+    const sig = signRazorpay(
+      razorpayOrderId,
+      "pay_wh_001",
+      process.env.RAZORPAY_KEY_SECRET
+    );
+    const clientVerifyAfterWh = await verifyPaymentPOST(
+      jsonRequest({
+        razorpay_order_id: razorpayOrderId,
+        razorpay_payment_id: "pay_wh_001",
+        razorpay_signature: sig,
+        orderToken,
+        items: VALID_ITEMS,
+        customer: VALID_CUSTOMER,
+      })
+    );
+    assert.equal(clientVerifyAfterWh.status, 409);
+    const recoverData = await clientVerifyAfterWh.json();
+    assert.equal(recoverData.duplicate, true);
+    assert.equal(recoverData.order.verifiedVia, "webhook");
+    assert.equal(recoverData.order.totalAmount, 4398);
+
+    // Missing webhook secret returns 503
+    delete process.env.RAZORPAY_WEBHOOK_SECRET;
+    const unconfiguredWh = await webhookPOST(makeWebhookRequest(capturedPayload, "dummy_sig"));
+    assert.equal(unconfiguredWh.status, 503);
   });
 });

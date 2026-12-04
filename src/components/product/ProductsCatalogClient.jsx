@@ -48,7 +48,9 @@ export function ProductsCatalogClient() {
     .toLowerCase();
   const categoryParam = rawCategoryParam === "all" ? "" : rawCategoryParam;
   const sortParam = searchParams.get("sort");
-  const pageParam = Math.max(1, Number(searchParams.get("page")) || 1);
+  const rawPage = Number(searchParams.get("page"));
+  const pageParam =
+    Number.isFinite(rawPage) && rawPage >= 1 ? Math.trunc(rawPage) : 1;
 
   const activeSortValue =
     PRODUCT_SORT_OPTIONS.find((opt) => opt.value === sortParam)?.value ||
@@ -175,7 +177,7 @@ export function ProductsCatalogClient() {
                   defaultValue={queryText}
                   aria-label="Search products"
                   placeholder="Search products..."
-                  className="border-border bg-background pl-9"
+                  className="border-border bg-background pr-3 pl-9"
                 />
               </div>
               <Button type="submit">Search</Button>

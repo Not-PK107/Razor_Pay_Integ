@@ -44,3 +44,6 @@ next-env.d.ts
 # ide
 .idea/
 *.iml
+
+# local durable order store
+.data/

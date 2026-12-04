@@ -9,7 +9,7 @@ Shop is a full-stack e-commerce application built with the Next.js App Router, R
 [![React](https://img.shields.io/badge/React-19.3.0-149ECA?style=flat&logo=react&logoColor=white)](https://react.dev/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4.3.3-06B6D4?style=flat&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 [![Razorpay](https://img.shields.io/badge/Razorpay-2.9.8-0C2451?style=flat&logo=razorpay&logoColor=white)](https://razorpay.com/docs/)
-[![shadcn/ui](https://img.shields.io/badge/shadcn%2Fui-base--luma-18181B?style=flat)](https://ui.shadcn.com/)
+[![shadcn/ui](https://img.shields.io/badge/shadcn%2Fui-base--sera-18181B?style=flat)](https://ui.shadcn.com/)
 
 ---
 
@@ -35,10 +35,8 @@ Shop is a full-stack e-commerce application built with the Next.js App Router, R
 
 - **Next.js App Router (`src/app/`):** Renders the storefront pages (`/` home, `/products`, `/products/[handle]`, `/wishlist`, `/checkout`, `/order-success`) and hosts the server-only Razorpay API routes.
 - **Catalog & Authoritative Pricing (`src/lib/catalog.js`, `src/lib/pricing.js`):** Defines the curated INR catalog (8 multi-variant products across 4 categories) and computes line totals, shipping thresholds (`₹99` standard shipping, free at `₹999+`), and payable amounts in paise on both client preview and server.
-- **Session State (`src/components/cart/CartProvider.jsx`):** Manages cart items, quantities, slide-over shopping bag (`CartDrawer`), wishlist, and verified order receipts in React context across client-side navigation. Full page refreshes reset session state cleanly (`localStorage` keys are cleared on mount).
-- **Razorpay Server Integration (`src/lib/razorpay.js`):** Uses `server-only`, the `razorpay` Node.js SDK, `crypto.timingSafeEqual` HMAC SHA256 verification, signed order integrity tokens (binding order ID, payable amount, items, and customer details), `captured` payment checks, and an in-memory processed payment/order registry to prevent tampered amounts and duplicate submissions.
-
-> **Demo Scope & Limitations:** This repository is a demonstration storefront. It uses an in-memory processed-order set (reset on server restart/redeploy), has no database or Razorpay webhook handler, and stores order receipts in React memory only (refreshing `/order-success` clears the receipt).
+- **Session & Browser Persistence (`src/components/cart/CartProvider.jsx`, `src/lib/storage.js`):** Manages cart items, slide-over shopping bag (`CartDrawer`), wishlist, sort preferences, and verified order receipts in React context backed by `localStorage`, plus server-backed receipt recovery on `/order-success` via an `HttpOnly` signed cookie (`/api/razorpay/order-status`).
+- **Razorpay Server Integration (`src/lib/razorpay.js`, `src/lib/order-store.js`):** Uses `server-only`, the `razorpay` Node.js SDK, `crypto.timingSafeEqual` HMAC SHA256 verification, signed order integrity tokens (binding order ID, payable amount, items, and customer details), `captured` payment checks, a Razorpay webhook handler (`/api/razorpay/webhook`), and a durable payment/order store (Redis REST when `UPSTASH_REDIS_REST_*` / `KV_REST_API_*` is configured, or atomic file-backed storage in `.data/razorpay-store.json` for single-node deployments).
 
 ---
 
@@ -55,7 +53,7 @@ Shop is a full-stack e-commerce application built with the Next.js App Router, R
 
 ### Prerequisites
 
-- **Node.js** `20+`
+- **Node.js** `22+`
 - **npm** (this repository uses `package-lock.json`)
 - A **Razorpay** account with Test or Live API keys from **Account & Settings → API Keys**
 
@@ -84,6 +82,8 @@ RAZORPAY_KEY_SECRET=your_razorpay_key_secret_here
 | --- | --- | --- | --- |
 | `RAZORPAY_KEY_ID` | Yes | Server (returned to browser by `/api/razorpay/create-order`) | Razorpay Key ID (`rzp_test_...` or `rzp_live_...`) used to initialize the Razorpay client and open the browser Checkout modal. |
 | `RAZORPAY_KEY_SECRET` | Yes | Server-only | Razorpay Key Secret used strictly on the server to authenticate Razorpay SDK requests and compute HMAC SHA256 signatures. Never exposed to the browser. |
+| `RAZORPAY_WEBHOOK_SECRET` | Optional (recommended for production) | Server-only | Razorpay Webhook Secret used to verify `x-razorpay-signature` on `/api/razorpay/webhook` (`payment.captured`, `order.paid`, `payment.failed`). |
+| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Optional (multi-instance / serverless) | Server-only | Enables distributed locks and persistent order storage via Redis REST (`KV_REST_API_*` is also supported). Defaults to local atomic file storage (`.data/razorpay-store.json`). |
 
 ### 3. Run the Development Server
 
@@ -127,7 +127,7 @@ npm run start
 
 ```text
 ├── .env.example                          # Razorpay environment variable template
-├── components.json                       # shadcn/ui configuration (base-luma, stone, JSX)
+├── components.json                       # shadcn/ui configuration (base-sera, mist, remixicon, JSX)
 ├── eslint.config.mjs                     # ESLint configuration (eslint-config-next)
 ├── jsconfig.json                         # Path alias (@/* -> ./src/*)
 ├── next.config.mjs                       # Next.js configuration
@@ -139,8 +139,10 @@ npm run start
     ├── app/
     │   ├── api/razorpay/
     │   │   ├── create-order/route.js     # Authoritative order creation endpoint
-    │   │   └── verify-payment/route.js   # HMAC SHA256 & Razorpay API verification
-    │   ├── checkout/page.js              # Shipping form & Razorpay Checkout runner
+    │   │   ├── order-status/route.js     # Signed-cookie order receipt recovery endpoint
+    │   │   ├── verify-payment/route.js   # HMAC SHA256 & Razorpay API verification
+    │   │   └── webhook/route.js          # Razorpay webhook reconciliation endpoint
+    │   ├── checkout/page.js              # Shipping form, Razorpay Checkout & retry recovery
     │   ├── order-success/page.js         # Verified order confirmation receipt
     │   ├── products/                     # Catalogue index and [handle] detail pages
     │   ├── wishlist/page.js              # Saved wishlist products
@@ -158,18 +160,24 @@ npm run start
     └── lib/
         ├── catalog.js                    # Seeded products, categories, filter/sort helpers
         ├── format.js                     # INR currency formatter & HTML stripper
+        ├── order-store.js                # Durable payment locks & order store (Redis REST / file / memory)
         ├── pricing.js                    # Authoritative cart & shipping calculation
         ├── razorpay.js                   # Server-only SDK client, HMAC, & error helper
-        ├── storage.js                    # Browser storage keys & reset helpers
+        ├── storage.js                    # Browser localStorage read/write helpers
         ├── utils.js                      # shadcn/ui cn utility re-export
         └── validation.js                 # Shared client/server customer validation
+└── tests/
+    ├── api/                              # Razorpay API route tests
+    ├── helpers/                          # Node ESM/JSX test loader hooks
+    ├── lib/                              # Catalog, pricing, storage, validation & crypto tests
+    └── ui/                               # SSR component & page tests
 ```
 
 ---
 
 ## Configuration Notes
 
-- **Styling & Theme Tokens:** Design tokens and surface utilities (`storefront-container`, `storefront-surface-hero`, `storefront-shadow-card`, dark mode variables) live in `src/app/globals.css` and integrate with `components.json` (`base-luma` preset).
+- **Styling & Theme Tokens:** Design tokens and surface utilities (`storefront-container`, `storefront-surface-hero`, `storefront-shadow-card`, dark mode variables) live in `src/app/globals.css` and integrate with `components.json` (`base-sera` preset).
 - **Shipping & Limits:** `FREE_SHIPPING_THRESHOLD` (`999`), `STANDARD_SHIPPING_FEE` (`99`), and `MAX_ITEM_QUANTITY` (`99`) can be adjusted in `src/lib/pricing.js`.
 
 ---
@@ -198,8 +206,8 @@ Deploy as a single full-stack Next.js application (Node.js runtime) so the store
   Ensure `.env.local` exists in the project root and replaces the placeholder values from `.env.example`.
 - **`next build` fails to download Google Fonts (`Geist` / `Geist Mono`):**
   `src/app/layout.js` loads `Geist` and `Geist_Mono` via `next/font/google`. Make sure the build environment has outbound HTTPS access to `fonts.googleapis.com`.
-- **Cart, checkout form, or `/order-success` receipt resets on browser reload:**
-  By design, `CartProvider` keeps cart, wishlist, and session order receipts in React memory and clears stored browser keys on page refresh.
+- **Missing `/order-success` receipt after clearing browser storage:**
+  Verified orders are persisted in `localStorage` and also backed by the server store via an `HttpOnly` signed receipt cookie (`/api/razorpay/order-status`). If a browser blocks cookies and storage is cleared, the receipt cannot be recovered without logging in.
 
 ---
 

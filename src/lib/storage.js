@@ -5,6 +5,7 @@ export const STORAGE_KEYS = {
   WISHLIST: "shop_store_wishlist_v1",
   PREFERENCES: "shop_store_preferences_v1",
   ORDERS: "shop_store_orders_v1",
+  PENDING_VERIFICATION: "shop_store_pending_verification_v1",
 };
 
 export const DEFAULT_PREFERENCES = {
@@ -16,6 +17,29 @@ export function isBrowser() {
     typeof window !== "undefined" &&
     typeof window.localStorage !== "undefined"
   );
+}
+
+export function readStorage(key, fallback = null) {
+  if (!isBrowser()) return fallback;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (raw === null || raw === undefined || raw === "") {
+      return fallback;
+    }
+    return JSON.parse(raw);
+  } catch {
+    return fallback;
+  }
+}
+
+export function writeStorage(key, value) {
+  if (!isBrowser()) return { ok: false };
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+    return { ok: true };
+  } catch {
+    return { ok: false };
+  }
 }
 
 export function removeStorage(key) {

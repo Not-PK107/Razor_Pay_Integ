@@ -1,12 +1,16 @@
-import crypto from "node:crypto";
 import { NextResponse } from "next/server";
+import {
+  acquireDurablePaymentLock,
+  getVerifiedOrder,
+  markDurablePaymentProcessed,
+  releaseDurablePaymentLock,
+} from "@/lib/order-store";
 import { calculateAuthoritativeCart } from "@/lib/pricing";
 import {
-  acquirePaymentProcessingLock,
+  attachReceiptCookie,
+  buildVerifiedOrder,
   createRazorpayClient,
   handleRazorpayRouteError,
-  markPaymentAndOrderProcessed,
-  releasePaymentProcessingLock,
   verifyOrderIntegrityToken,
   verifyRazorpaySignature,
 } from "@/lib/razorpay";
@@ -108,12 +112,16 @@ export async function POST(request) {
       );
     }
 
-    const lock = acquirePaymentProcessingLock({
+    const lock = await acquireDurablePaymentLock({
       orderId: razorpayOrderId,
       paymentId: razorpayPaymentId,
     });
     if (!lock.ok) {
-      return NextResponse.json(
+      const existingOrder =
+        lock.reason === "duplicate"
+          ? await getVerifiedOrder(razorpayOrderId)
+          : null;
+      const dupResponse = NextResponse.json(
         {
           ok: false,
           duplicate: lock.reason === "duplicate",
@@ -121,9 +129,14 @@ export async function POST(request) {
             lock.reason === "in_flight"
               ? "Payment verification is already in progress."
               : "This payment has already been verified and recorded.",
+          ...(existingOrder ? { order: existingOrder } : {}),
         },
         { status: 409 }
       );
+      if (existingOrder) {
+        attachReceiptCookie(dupResponse, request, existingOrder);
+      }
+      return dupResponse;
     }
     lockTarget = { orderId: razorpayOrderId, paymentId: razorpayPaymentId };
 
@@ -162,42 +175,34 @@ export async function POST(request) {
       );
     }
 
-    markPaymentAndOrderProcessed({
-      orderId: razorpayOrderId,
-      paymentId: razorpayPaymentId,
-    });
-    lockTarget = null;
-
-    const now = new Date().toISOString();
-    const shortSuffix = crypto
-      .createHash("sha256")
-      .update(razorpayOrderId)
-      .digest("hex")
-      .slice(0, 6)
-      .toUpperCase();
-
-    const verifiedOrder = {
-      id: `ord_${razorpayOrderId}`,
-      orderNumber: `ORD-${shortSuffix}`,
+    const verifiedOrder = buildVerifiedOrder({
       razorpayOrderId,
       razorpayPaymentId,
       paymentMethod: payment.method || "razorpay",
-      status: "paid",
-      verifiedAt: now,
-      createdAt: now,
-      currencyCode: cartCalc.currencyCode,
-      totalQuantity: cartCalc.totalQuantity,
-      subtotalAmount: cartCalc.subtotalAmount,
-      shippingAmount: cartCalc.shippingAmount,
-      totalAmount: cartCalc.totalAmount,
+      summary: {
+        currencyCode: cartCalc.currencyCode,
+        totalQuantity: cartCalc.totalQuantity,
+        subtotalAmount: cartCalc.subtotalAmount,
+        shippingAmount: cartCalc.shippingAmount,
+        totalAmount: cartCalc.totalAmount,
+      },
       items: cartCalc.items,
       customer: customerCheck.customer,
-    };
+      verifiedVia: "checkout",
+    });
 
-    return NextResponse.json(
+    await markDurablePaymentProcessed({
+      orderId: razorpayOrderId,
+      paymentId: razorpayPaymentId,
+      order: verifiedOrder,
+    });
+    lockTarget = null;
+
+    const response = NextResponse.json(
       { ok: true, order: verifiedOrder },
       { status: 200 }
     );
+    return attachReceiptCookie(response, request, verifiedOrder);
   } catch (error) {
     return handleRazorpayRouteError(
       "verify-payment",
@@ -206,7 +211,7 @@ export async function POST(request) {
     );
   } finally {
     if (lockTarget) {
-      releasePaymentProcessingLock(lockTarget);
+      await releaseDurablePaymentLock(lockTarget);
     }
   }
 }

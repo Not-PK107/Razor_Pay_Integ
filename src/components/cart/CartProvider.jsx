@@ -7,7 +7,6 @@ import {
   useEffect,
   useMemo,
   useState,
-  useSyncExternalStore,
 } from "react";
 import {
   DEFAULT_CATEGORIES,
@@ -19,10 +18,87 @@ import { calculateAuthoritativeCart, MAX_ITEM_QUANTITY } from "@/lib/pricing";
 import {
   DEFAULT_PREFERENCES,
   STORAGE_KEYS,
-  removeStorage,
+  readStorage,
+  writeStorage,
 } from "@/lib/storage";
 
 const CartContext = createContext(null);
+
+const VALID_SORT_VALUES = new Set([
+  "CREATED_AT",
+  "BEST_SELLING",
+  "PRICE_ASC",
+  "PRICE_DESC",
+  "TITLE",
+]);
+
+function sanitizeStoredCartItems(raw, products) {
+  if (!Array.isArray(raw)) return [];
+  const next = [];
+  const seen = new Set();
+  for (const item of raw) {
+    const variantId =
+      typeof item?.variantId === "string" ? item.variantId.trim() : "";
+    if (!variantId || seen.has(variantId)) continue;
+    const match = findVariantById(variantId, products);
+    if (!match) continue;
+    const parsedQty = Number(item?.quantity);
+    const safeQty = Number.isFinite(parsedQty)
+      ? Math.max(1, Math.min(MAX_ITEM_QUANTITY, Math.trunc(parsedQty) || 1))
+      : 1;
+    seen.add(variantId);
+    next.push({
+      productId: match.product.id,
+      variantId,
+      quantity: safeQty,
+    });
+  }
+  return next;
+}
+
+function sanitizeStoredWishlist(raw, products) {
+  if (!Array.isArray(raw)) return [];
+  const validIds = new Set(products.map((p) => p.id));
+  const seen = new Set();
+  const next = [];
+  for (const id of raw) {
+    if (typeof id === "string" && validIds.has(id) && !seen.has(id)) {
+      seen.add(id);
+      next.push(id);
+    }
+  }
+  return next;
+}
+
+function sanitizeStoredPreferences(raw) {
+  if (!raw || typeof raw !== "object") return DEFAULT_PREFERENCES;
+  return {
+    preferredSort: VALID_SORT_VALUES.has(raw.preferredSort)
+      ? raw.preferredSort
+      : DEFAULT_PREFERENCES.preferredSort,
+  };
+}
+
+function sanitizeStoredOrders(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  const next = [];
+  for (const order of raw) {
+    if (
+      order &&
+      typeof order === "object" &&
+      typeof order.id === "string" &&
+      order.status === "paid" &&
+      typeof order.razorpayOrderId === "string" &&
+      typeof order.razorpayPaymentId === "string" &&
+      !seen.has(order.id)
+    ) {
+      seen.add(order.id);
+      next.push(order);
+    }
+  }
+  return next.slice(0, 50);
+}
 
 function buildHydratedCart(cartItems, products) {
   if (!cartItems.length) {
@@ -108,20 +184,54 @@ export function CartProvider({ children }) {
   const [wishlist, setWishlist] = useState([]);
   const [preferences, setPreferences] = useState(DEFAULT_PREFERENCES);
   const [orders, setOrders] = useState([]);
-  const isHydrated = useSyncExternalStore(
-    () => () => {},
-    () => true,
-    () => false
-  );
+  const [isHydrated, setIsHydrated] = useState(false);
 
   const [isOpen, setIsOpen] = useState(false);
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    for (const key of Object.values(STORAGE_KEYS)) {
-      removeStorage(key);
-    }
-  }, []);
+    const storedCart = sanitizeStoredCartItems(
+      readStorage(STORAGE_KEYS.CART, []),
+      products
+    );
+    const storedWishlist = sanitizeStoredWishlist(
+      readStorage(STORAGE_KEYS.WISHLIST, []),
+      products
+    );
+    const storedPreferences = sanitizeStoredPreferences(
+      readStorage(STORAGE_KEYS.PREFERENCES, DEFAULT_PREFERENCES)
+    );
+    const storedOrders = sanitizeStoredOrders(
+      readStorage(STORAGE_KEYS.ORDERS, [])
+    );
+
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setCartItems(storedCart);
+    setWishlist(storedWishlist);
+    setPreferences(storedPreferences);
+    setOrders(storedOrders);
+    setIsHydrated(true);
+  }, [products]);
+
+  useEffect(() => {
+    if (!isHydrated) return;
+    writeStorage(STORAGE_KEYS.CART, cartItems);
+  }, [isHydrated, cartItems]);
+
+  useEffect(() => {
+    if (!isHydrated) return;
+    writeStorage(STORAGE_KEYS.WISHLIST, wishlist);
+  }, [isHydrated, wishlist]);
+
+  useEffect(() => {
+    if (!isHydrated) return;
+    writeStorage(STORAGE_KEYS.PREFERENCES, preferences);
+  }, [isHydrated, preferences]);
+
+  useEffect(() => {
+    if (!isHydrated) return;
+    writeStorage(STORAGE_KEYS.ORDERS, orders);
+  }, [isHydrated, orders]);
 
   const openCart = useCallback(() => setIsOpen(true), []);
   const closeCart = useCallback(() => setIsOpen(false), []);
@@ -224,28 +334,33 @@ export function CartProvider({ children }) {
     }));
   }, []);
 
-  const recordVerifiedOrder = useCallback((verifiedOrder) => {
-    if (
-      !verifiedOrder ||
-      verifiedOrder.status !== "paid" ||
-      !verifiedOrder.razorpayOrderId ||
-      !verifiedOrder.razorpayPaymentId
-    ) {
-      return { ok: false, orders: [], duplicate: false };
-    }
+  const recordVerifiedOrder = useCallback(
+    (verifiedOrder, { clearCart = true } = {}) => {
+      if (
+        !verifiedOrder ||
+        verifiedOrder.status !== "paid" ||
+        !verifiedOrder.razorpayOrderId ||
+        !verifiedOrder.razorpayPaymentId
+      ) {
+        return { ok: false, orders: [], duplicate: false };
+      }
 
-    setOrders((prev) => {
-      const exists = prev.some(
-        (existing) =>
-          existing.id === verifiedOrder.id ||
-          existing.razorpayOrderId === verifiedOrder.razorpayOrderId ||
-          existing.razorpayPaymentId === verifiedOrder.razorpayPaymentId
-      );
-      return exists ? prev : [verifiedOrder, ...prev];
-    });
-    setCartItems([]);
-    return { ok: true, duplicate: false };
-  }, []);
+      setOrders((prev) => {
+        const exists = prev.some(
+          (existing) =>
+            existing.id === verifiedOrder.id ||
+            existing.razorpayOrderId === verifiedOrder.razorpayOrderId ||
+            existing.razorpayPaymentId === verifiedOrder.razorpayPaymentId
+        );
+        return exists ? prev : [verifiedOrder, ...prev].slice(0, 50);
+      });
+      if (clearCart) {
+        setCartItems([]);
+      }
+      return { ok: true, duplicate: false };
+    },
+    []
+  );
 
   const cart = useMemo(
     () => buildHydratedCart(cartItems, products),

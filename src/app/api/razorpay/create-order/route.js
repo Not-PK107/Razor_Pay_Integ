@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
+import { savePendingOrder } from "@/lib/order-store";
 import { calculateAuthoritativeCart } from "@/lib/pricing";
 import {
   createOrderIntegrityToken,
@@ -63,6 +64,19 @@ export async function POST(request) {
       amountInPaise: cartCalc.amountInPaise,
       items: cartCalc.items,
       customer: customerCheck.customer,
+    });
+
+    await savePendingOrder({
+      razorpayOrderId: razorpayOrder.id,
+      amountInPaise: cartCalc.amountInPaise,
+      currencyCode: cartCalc.currencyCode,
+      totalQuantity: cartCalc.totalQuantity,
+      subtotalAmount: cartCalc.subtotalAmount,
+      shippingAmount: cartCalc.shippingAmount,
+      totalAmount: cartCalc.totalAmount,
+      items: cartCalc.items,
+      customer: customerCheck.customer,
+      createdAt: new Date().toISOString(),
     });
 
     return NextResponse.json(
