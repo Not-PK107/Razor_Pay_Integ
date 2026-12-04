@@ -71,10 +71,10 @@ function PaginationPrevious({
     <PaginationLink
       aria-label="Go to previous page"
       size="default"
-      className={cn("ps-2!", className)}
+      className={cn("pl-2!", className)}
       {...props}
     >
-      <RiArrowLeftSLine data-icon="inline-start" className="rtl:rotate-180" />
+      <RiArrowLeftSLine data-icon="inline-start" />
       <span className="hidden sm:block">{text}</span>
     </PaginationLink>
   )
@@ -89,11 +89,11 @@ function PaginationNext({
     <PaginationLink
       aria-label="Go to next page"
       size="default"
-      className={cn("pe-2!", className)}
+      className={cn("pr-2!", className)}
       {...props}
     >
       <span className="hidden sm:block">{text}</span>
-      <RiArrowRightSLine data-icon="inline-end" className="rtl:rotate-180" />
+      <RiArrowRightSLine data-icon="inline-end" />
     </PaginationLink>
   )
 }
