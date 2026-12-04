@@ -27,7 +27,11 @@ export function validateCustomerPayload(rawCustomer) {
     return { ok: false, error: "Please enter a valid email address." };
   }
   const phoneDigits = phone.replace(/\D/g, "");
-  if (phoneDigits.length < 10 || phoneDigits.length > 15) {
+  if (
+    !/^[+\d\s().-]+$/.test(phone) ||
+    phoneDigits.length < 10 ||
+    phoneDigits.length > 15
+  ) {
     return {
       ok: false,
       error: "Please enter a valid phone number (10 to 15 digits).",

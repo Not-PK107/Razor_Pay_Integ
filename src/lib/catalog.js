@@ -205,10 +205,7 @@ export const DEFAULT_PRODUCTS = [
       minVariantPrice: money(8499),
       maxVariantPrice: money(8999),
     },
-    compareAtPriceRange: {
-      minVariantPrice: money(8499),
-      maxVariantPrice: money(8999),
-    },
+    compareAtPriceRange: null,
     variants: [
       {
         id: "var_keyboard_tactile",
@@ -378,10 +375,7 @@ export const DEFAULT_PRODUCTS = [
       minVariantPrice: money(2799),
       maxVariantPrice: money(2799),
     },
-    compareAtPriceRange: {
-      minVariantPrice: money(2799),
-      maxVariantPrice: money(2799),
-    },
+    compareAtPriceRange: null,
     variants: [
       {
         id: "var_pourover_sand",
@@ -456,10 +450,7 @@ export const DEFAULT_PRODUCTS = [
       minVariantPrice: money(2199),
       maxVariantPrice: money(2699),
     },
-    compareAtPriceRange: {
-      minVariantPrice: money(2199),
-      maxVariantPrice: money(2699),
-    },
+    compareAtPriceRange: null,
     variants: [
       {
         id: "var_deskmat_medium",
@@ -615,10 +606,7 @@ export const DEFAULT_PRODUCTS = [
       minVariantPrice: money(3999),
       maxVariantPrice: money(3999),
     },
-    compareAtPriceRange: {
-      minVariantPrice: money(3999),
-      maxVariantPrice: money(3999),
-    },
+    compareAtPriceRange: null,
     variants: [
       {
         id: "var_dock_silver",
@@ -696,10 +684,7 @@ export const DEFAULT_PRODUCTS = [
       minVariantPrice: money(3299),
       maxVariantPrice: money(3299),
     },
-    compareAtPriceRange: {
-      minVariantPrice: money(3299),
-      maxVariantPrice: money(3299),
-    },
+    compareAtPriceRange: null,
     variants: [
       {
         id: "var_hoodie_s",

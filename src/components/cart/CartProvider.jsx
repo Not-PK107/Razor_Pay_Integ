@@ -144,10 +144,10 @@ export function CartProvider({ children }) {
         return;
       }
 
-      const safeAddQty = Math.max(
-        1,
-        Math.min(MAX_ITEM_QUANTITY, Number(quantity) || 1)
-      );
+      const parsedQty = Number(quantity);
+      const safeAddQty = Number.isFinite(parsedQty)
+        ? Math.max(1, Math.min(MAX_ITEM_QUANTITY, Math.trunc(parsedQty) || 1))
+        : 1;
 
       setCartItems((prev) => {
         const existingIndex = prev.findIndex((i) => i.variantId === variantId);
@@ -180,7 +180,9 @@ export function CartProvider({ children }) {
 
   const updateQuantity = useCallback((variantId, quantity) => {
     setError(null);
-    const nextQty = Number(quantity);
+    const parsedQty = Number(quantity);
+    if (!Number.isFinite(parsedQty)) return;
+    const nextQty = Math.trunc(parsedQty);
 
     setCartItems((prev) =>
       nextQty <= 0

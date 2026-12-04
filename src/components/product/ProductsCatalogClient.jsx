@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect } from "react";
+import { useEffect } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Package, Search, X } from "lucide-react";
@@ -43,7 +43,10 @@ export function ProductsCatalogClient() {
     useCart();
 
   const queryText = (searchParams.get("q") || "").trim();
-  const categoryParam = (searchParams.get("category") || "").trim();
+  const rawCategoryParam = (searchParams.get("category") || "")
+    .trim()
+    .toLowerCase();
+  const categoryParam = rawCategoryParam === "all" ? "" : rawCategoryParam;
   const sortParam = searchParams.get("sort");
   const pageParam = Math.max(1, Number(searchParams.get("page")) || 1);
 
@@ -106,7 +109,7 @@ export function ProductsCatalogClient() {
   }
 
   const activeCategoryObj = categories.find(
-    (cat) => cat.handle === categoryParam
+    (cat) => cat.handle.toLowerCase() === categoryParam
   );
 
   return (
@@ -128,9 +131,8 @@ export function ProductsCatalogClient() {
           </div>
 
           {/* Category Filters */}
-          <div
+          <nav
             className="flex flex-wrap items-center gap-2"
-            role="navigation"
             aria-label="Product categories"
           >
             <Link
@@ -143,7 +145,7 @@ export function ProductsCatalogClient() {
               All
             </Link>
             {categories.map((cat) => {
-              const isSelected = categoryParam === cat.handle;
+              const isSelected = categoryParam === cat.handle.toLowerCase();
               return (
                 <Link
                   key={cat.id}
@@ -157,7 +159,7 @@ export function ProductsCatalogClient() {
                 </Link>
               );
             })}
-          </div>
+          </nav>
 
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <form
@@ -171,6 +173,7 @@ export function ProductsCatalogClient() {
                   name="q"
                   key={queryText}
                   defaultValue={queryText}
+                  aria-label="Search products"
                   placeholder="Search products..."
                   className="border-border bg-background pl-9"
                 />
@@ -199,13 +202,11 @@ export function ProductsCatalogClient() {
                 {filteredProducts.length}{" "}
                 {filteredProducts.length === 1 ? "product" : "products"}
               </span>
-              <Suspense fallback={null}>
-                <ProductSortSelect
-                  basePath="/products"
-                  options={PRODUCT_SORT_OPTIONS}
-                  currentSort={activeSortValue}
-                />
-              </Suspense>
+              <ProductSortSelect
+                basePath="/products"
+                options={PRODUCT_SORT_OPTIONS}
+                currentSort={activeSortValue}
+              />
             </div>
           </div>
         </div>

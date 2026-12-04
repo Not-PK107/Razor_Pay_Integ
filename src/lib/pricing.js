@@ -3,6 +3,7 @@ import { DEFAULT_PRODUCTS, STORE_CURRENCY } from "@/lib/catalog";
 export const FREE_SHIPPING_THRESHOLD = 999;
 export const STANDARD_SHIPPING_FEE = 99;
 export const MAX_ITEM_QUANTITY = 99;
+export const MAX_LINE_ITEMS = 100;
 
 /**
  * Build fast lookup maps from the authoritative product catalog.
@@ -29,6 +30,13 @@ export function calculateAuthoritativeCart(
     return {
       ok: false,
       error: "Your shopping bag is empty.",
+      items: [],
+    };
+  }
+  if (requestedItems.length > MAX_LINE_ITEMS) {
+    return {
+      ok: false,
+      error: `Too many line items in a single order (maximum ${MAX_LINE_ITEMS}).`,
       items: [],
     };
   }

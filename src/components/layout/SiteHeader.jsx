@@ -24,7 +24,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 
 export function SiteHeader({ shopName = "Shop" }) {
   const pathname = usePathname();
@@ -81,6 +81,7 @@ export function SiteHeader({ shopName = "Shop" }) {
                   <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     type="search"
+                    aria-label="Search products"
                     placeholder="Search products..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
@@ -225,6 +226,7 @@ export function SiteHeader({ shopName = "Shop" }) {
                 <Input
                   type="search"
                   autoFocus
+                  aria-label="Search products"
                   placeholder="Search products..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}

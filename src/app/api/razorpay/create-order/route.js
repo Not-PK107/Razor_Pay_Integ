@@ -23,7 +23,14 @@ export async function POST(request) {
       );
     }
 
-    const customerCheck = validateCustomerPayload(body?.customer);
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json(
+        { ok: false, error: "Invalid request payload." },
+        { status: 400 }
+      );
+    }
+
+    const customerCheck = validateCustomerPayload(body.customer);
     if (!customerCheck.ok) {
       return NextResponse.json(
         { ok: false, error: customerCheck.error },
@@ -31,7 +38,7 @@ export async function POST(request) {
       );
     }
 
-    const cartCalc = calculateAuthoritativeCart(body?.items);
+    const cartCalc = calculateAuthoritativeCart(body.items);
     if (!cartCalc.ok) {
       return NextResponse.json(
         { ok: false, error: cartCalc.error },
@@ -46,7 +53,6 @@ export async function POST(request) {
       amount: cartCalc.amountInPaise,
       currency: cartCalc.currencyCode,
       receipt,
-      payment_capture: 1,
       notes: {
         itemCount: String(cartCalc.totalQuantity),
       },

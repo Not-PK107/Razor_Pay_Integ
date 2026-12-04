@@ -17,8 +17,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { STORE_CURRENCY } from "@/lib/catalog";
 import { formatMoney } from "@/lib/format";
-import { cn } from "cn";
+import { FREE_SHIPPING_THRESHOLD, MAX_ITEM_QUANTITY } from "@/lib/pricing";
+import { cn } from "@/lib/utils";
 
 function findMatchingVariant(variants, selectedOptions) {
   return (
@@ -88,7 +90,7 @@ export function ProductDetailsClient({ product }) {
   const selectedVariant = useMemo(() => {
     if (!variants.length) return null;
     if (!options.length) return variants[0];
-    return findMatchingVariant(variants, selectedOptions) || variants[0];
+    return findMatchingVariant(variants, selectedOptions);
   }, [variants, options.length, selectedOptions]);
 
   const activePrice =
@@ -257,8 +259,10 @@ export function ProductDetailsClient({ product }) {
                   variant="ghost"
                   size="icon-sm"
                   aria-label="Increase quantity"
-                  disabled={quantity >= 99}
-                  onClick={() => setQuantity((q) => Math.min(99, q + 1))}
+                  disabled={quantity >= MAX_ITEM_QUANTITY}
+                  onClick={() =>
+                    setQuantity((q) => Math.min(MAX_ITEM_QUANTITY, q + 1))
+                  }
                 >
                   <Plus className="size-3.5" />
                 </Button>
@@ -271,7 +275,9 @@ export function ProductDetailsClient({ product }) {
                 onClick={handleAddToCart}
                 className="h-10 flex-1 gap-2"
               >
-                {isAvailable ? (
+                {!selectedVariant ? (
+                  "Unavailable"
+                ) : isAvailable ? (
                   <>
                     <ShoppingBag className="size-4" />
                     Add to Bag
@@ -298,7 +304,13 @@ export function ProductDetailsClient({ product }) {
               </div>
               <div className="flex items-center gap-2.5">
                 <Truck className="size-4 shrink-0 text-foreground" />
-                <span>Free shipping above ₹999</span>
+                <span>
+                  Free shipping above{" "}
+                  {formatMoney({
+                    amount: FREE_SHIPPING_THRESHOLD,
+                    currencyCode: STORE_CURRENCY,
+                  })}
+                </span>
               </div>
             </CardContent>
           </Card>

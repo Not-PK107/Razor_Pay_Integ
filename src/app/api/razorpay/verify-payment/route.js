@@ -2,10 +2,11 @@ import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { calculateAuthoritativeCart } from "@/lib/pricing";
 import {
+  acquirePaymentProcessingLock,
   createRazorpayClient,
   handleRazorpayRouteError,
-  isDuplicatePaymentOrOrder,
   markPaymentAndOrderProcessed,
+  releasePaymentProcessingLock,
   verifyOrderIntegrityToken,
   verifyRazorpaySignature,
 } from "@/lib/razorpay";
@@ -15,6 +16,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request) {
+  let lockTarget = null;
+
   try {
     let body;
     try {
@@ -26,12 +29,24 @@ export async function POST(request) {
       );
     }
 
-    const razorpayOrderId = String(body?.razorpay_order_id || "").trim();
-    const razorpayPaymentId = String(body?.razorpay_payment_id || "").trim();
-    const razorpaySignature = String(body?.razorpay_signature || "").trim();
-    const orderToken = String(body?.orderToken || "").trim();
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json(
+        { ok: false, error: "Invalid request payload." },
+        { status: 400 }
+      );
+    }
 
-    if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
+    const razorpayOrderId = String(body.razorpay_order_id || "").trim();
+    const razorpayPaymentId = String(body.razorpay_payment_id || "").trim();
+    const razorpaySignature = String(body.razorpay_signature || "").trim();
+    const orderToken = String(body.orderToken || "").trim();
+
+    if (
+      !razorpayOrderId ||
+      !razorpayPaymentId ||
+      !razorpaySignature ||
+      !orderToken
+    ) {
       return NextResponse.json(
         {
           ok: false,
@@ -59,23 +74,7 @@ export async function POST(request) {
       );
     }
 
-    if (
-      isDuplicatePaymentOrOrder({
-        orderId: razorpayOrderId,
-        paymentId: razorpayPaymentId,
-      })
-    ) {
-      return NextResponse.json(
-        {
-          ok: false,
-          duplicate: true,
-          error: "This payment has already been verified and recorded.",
-        },
-        { status: 409 }
-      );
-    }
-
-    const customerCheck = validateCustomerPayload(body?.customer);
+    const customerCheck = validateCustomerPayload(body.customer);
     if (!customerCheck.ok) {
       return NextResponse.json(
         { ok: false, error: customerCheck.error },
@@ -83,7 +82,7 @@ export async function POST(request) {
       );
     }
 
-    const cartCalc = calculateAuthoritativeCart(body?.items);
+    const cartCalc = calculateAuthoritativeCart(body.items);
     if (!cartCalc.ok) {
       return NextResponse.json(
         { ok: false, error: cartCalc.error },
@@ -109,9 +108,42 @@ export async function POST(request) {
       );
     }
 
+    const lock = acquirePaymentProcessingLock({
+      orderId: razorpayOrderId,
+      paymentId: razorpayPaymentId,
+    });
+    if (!lock.ok) {
+      return NextResponse.json(
+        {
+          ok: false,
+          duplicate: lock.reason === "duplicate",
+          error:
+            lock.reason === "in_flight"
+              ? "Payment verification is already in progress."
+              : "This payment has already been verified and recorded.",
+        },
+        { status: 409 }
+      );
+    }
+    lockTarget = { orderId: razorpayOrderId, paymentId: razorpayPaymentId };
+
     // Confirm authoritative captured payment state directly with Razorpay API
     const { client } = createRazorpayClient();
-    const payment = await client.payments.fetch(razorpayPaymentId);
+    let payment = await client.payments.fetch(razorpayPaymentId);
+
+    if (
+      payment &&
+      payment.order_id === razorpayOrderId &&
+      Number(payment.amount) === cartCalc.amountInPaise &&
+      payment.currency === cartCalc.currencyCode &&
+      payment.status === "authorized"
+    ) {
+      payment = await client.payments.capture(
+        razorpayPaymentId,
+        cartCalc.amountInPaise,
+        cartCalc.currencyCode
+      );
+    }
 
     if (
       !payment ||
@@ -134,6 +166,7 @@ export async function POST(request) {
       orderId: razorpayOrderId,
       paymentId: razorpayPaymentId,
     });
+    lockTarget = null;
 
     const now = new Date().toISOString();
     const shortSuffix = crypto
@@ -171,5 +204,9 @@ export async function POST(request) {
       error,
       "Payment verification failed on the server."
     );
+  } finally {
+    if (lockTarget) {
+      releasePaymentProcessingLock(lockTarget);
+    }
   }
 }

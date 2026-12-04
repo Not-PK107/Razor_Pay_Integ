@@ -3,7 +3,7 @@
 import { Heart } from "lucide-react";
 import { useCart } from "@/components/cart/CartProvider";
 import { Button } from "@/components/ui/button";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 
 export function WishlistButton({
   productId,

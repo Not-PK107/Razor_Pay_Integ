@@ -4,15 +4,40 @@ import { NextResponse } from "next/server";
 import Razorpay from "razorpay";
 
 const PROCESSED_STORE_KEY = "__shopVerifiedRazorpayStore";
+const MAX_PROCESSED_ENTRIES = 10000;
+const ORDER_TOKEN_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+const ORDER_TOKEN_DOMAIN = "shop:order-integrity:v1";
 
 function getProcessedStore() {
-  if (!globalThis[PROCESSED_STORE_KEY]) {
+  const existing = globalThis[PROCESSED_STORE_KEY];
+  if (
+    !existing ||
+    !(existing.paymentIds instanceof Map) ||
+    !(existing.orderIds instanceof Map) ||
+    !(existing.inFlightOrders instanceof Set) ||
+    !(existing.inFlightPayments instanceof Set)
+  ) {
     globalThis[PROCESSED_STORE_KEY] = {
-      paymentIds: new Set(),
-      orderIds: new Set(),
+      paymentIds: new Map(),
+      orderIds: new Map(),
+      inFlightOrders: new Set(),
+      inFlightPayments: new Set(),
     };
   }
   return globalThis[PROCESSED_STORE_KEY];
+}
+
+function setBoundedEntry(map, key, value) {
+  if (!key) return;
+  if (map.has(key)) {
+    map.delete(key);
+  }
+  map.set(key, value);
+  while (map.size > MAX_PROCESSED_ENTRIES) {
+    const oldestKey = map.keys().next().value;
+    if (oldestKey === undefined) break;
+    map.delete(oldestKey);
+  }
 }
 
 export function getRazorpayCredentials() {
@@ -70,20 +95,47 @@ function canonicalizeCustomer(customer = {}) {
   };
 }
 
+function deriveOrderTokenKey(keySecret) {
+  return crypto
+    .createHmac("sha256", keySecret)
+    .update(ORDER_TOKEN_DOMAIN)
+    .digest();
+}
+
+function signOrderIntegrityPayload({
+  razorpayOrderId,
+  amountInPaise,
+  items,
+  customer,
+  expiresAt,
+}) {
+  const { keySecret } = getRazorpayCredentials();
+  const tokenKey = deriveOrderTokenKey(keySecret);
+  const payload = JSON.stringify({
+    razorpayOrderId,
+    amountInPaise,
+    items: canonicalizeItems(items),
+    customer: canonicalizeCustomer(customer),
+    expiresAt,
+  });
+  return crypto.createHmac("sha256", tokenKey).update(payload).digest("hex");
+}
+
 export function createOrderIntegrityToken({
   razorpayOrderId,
   amountInPaise,
   items,
   customer,
 }) {
-  const { keySecret } = getRazorpayCredentials();
-  const payload = JSON.stringify({
+  const expiresAt = Date.now() + ORDER_TOKEN_TTL_MS;
+  const signature = signOrderIntegrityPayload({
     razorpayOrderId,
     amountInPaise,
-    items: canonicalizeItems(items),
-    customer: canonicalizeCustomer(customer),
+    items,
+    customer,
+    expiresAt,
   });
-  return crypto.createHmac("sha256", keySecret).update(payload).digest("hex");
+  return `v1.${expiresAt}.${signature}`;
 }
 
 export function verifyOrderIntegrityToken(
@@ -91,14 +143,24 @@ export function verifyOrderIntegrityToken(
   { razorpayOrderId, amountInPaise, items, customer }
 ) {
   if (typeof token !== "string" || !token) return false;
-  const expected = createOrderIntegrityToken({
+  const parts = token.split(".");
+  if (parts.length !== 3 || parts[0] !== "v1") return false;
+
+  const expiresAt = Number(parts[1]);
+  const providedSig = parts[2];
+  if (!Number.isSafeInteger(expiresAt) || expiresAt < Date.now() || !providedSig) {
+    return false;
+  }
+
+  const expected = signOrderIntegrityPayload({
     razorpayOrderId,
     amountInPaise,
     items,
     customer,
+    expiresAt,
   });
 
-  const providedBuffer = Buffer.from(token, "utf8");
+  const providedBuffer = Buffer.from(providedSig, "utf8");
   const expectedBuffer = Buffer.from(expected, "utf8");
   if (providedBuffer.length !== expectedBuffer.length) return false;
   return crypto.timingSafeEqual(providedBuffer, expectedBuffer);
@@ -133,10 +195,40 @@ export function isDuplicatePaymentOrOrder({ orderId, paymentId }) {
   return store.orderIds.has(orderId) || store.paymentIds.has(paymentId);
 }
 
+/**
+ * Synchronously reserve an order/payment pair before async Razorpay API calls
+ * to prevent concurrent double-verification races.
+ */
+export function acquirePaymentProcessingLock({ orderId, paymentId }) {
+  const store = getProcessedStore();
+  if (store.orderIds.has(orderId) || store.paymentIds.has(paymentId)) {
+    return { ok: false, reason: "duplicate" };
+  }
+  if (store.inFlightOrders.has(orderId) || store.inFlightPayments.has(paymentId)) {
+    return { ok: false, reason: "in_flight" };
+  }
+  if (orderId) store.inFlightOrders.add(orderId);
+  if (paymentId) store.inFlightPayments.add(paymentId);
+  return { ok: true };
+}
+
+export function releasePaymentProcessingLock({ orderId, paymentId }) {
+  const store = getProcessedStore();
+  if (orderId) store.inFlightOrders.delete(orderId);
+  if (paymentId) store.inFlightPayments.delete(paymentId);
+}
+
 export function markPaymentAndOrderProcessed({ orderId, paymentId }) {
   const store = getProcessedStore();
-  if (orderId) store.orderIds.add(orderId);
-  if (paymentId) store.paymentIds.add(paymentId);
+  const now = Date.now();
+  if (orderId) {
+    store.inFlightOrders.delete(orderId);
+    setBoundedEntry(store.orderIds, orderId, now);
+  }
+  if (paymentId) {
+    store.inFlightPayments.delete(paymentId);
+    setBoundedEntry(store.paymentIds, paymentId, now);
+  }
 }
 
 /**

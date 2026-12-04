@@ -34,6 +34,7 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 
 const RAZORPAY_SCRIPT_URL = "https://checkout.razorpay.com/v1/checkout.js";
+let razorpayScriptPromise = null;
 
 async function postPaymentJson(path, payload) {
   let response;
@@ -67,24 +68,36 @@ function loadRazorpayScript() {
   if (window.Razorpay) {
     return Promise.resolve(true);
   }
+  if (razorpayScriptPromise) {
+    return razorpayScriptPromise;
+  }
 
-  return new Promise((resolve) => {
-    const existing = document.querySelector(
+  razorpayScriptPromise = new Promise((resolve) => {
+    const staleScript = document.querySelector(
       `script[src="${RAZORPAY_SCRIPT_URL}"]`
     );
-    if (existing) {
-      existing.addEventListener("load", () => resolve(true), { once: true });
-      existing.addEventListener("error", () => resolve(false), { once: true });
-      return;
+    if (staleScript) {
+      staleScript.remove();
     }
 
     const script = document.createElement("script");
     script.src = RAZORPAY_SCRIPT_URL;
     script.async = true;
-    script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
+
+    const cleanup = (loaded) => {
+      if (!loaded) {
+        razorpayScriptPromise = null;
+        script.remove();
+      }
+      resolve(loaded);
+    };
+
+    script.onload = () => cleanup(Boolean(window.Razorpay));
+    script.onerror = () => cleanup(false);
     document.body.appendChild(script);
   });
+
+  return razorpayScriptPromise;
 }
 
 export default function CheckoutPage() {
@@ -172,6 +185,7 @@ export default function CheckoutPage() {
       }
 
       setStatusMessage("Opening Razorpay payment window...");
+      let lastFailureMessage = null;
 
       const rzp = new window.Razorpay({
         key: createData.keyId,
@@ -198,11 +212,14 @@ export default function CheckoutPage() {
             setIsSubmitting(false);
             setStatusMessage(null);
             setError(
-              "Payment window was closed before completion. Your bag has been preserved."
+              lastFailureMessage ||
+                "Payment window was closed before completion. Your bag has been preserved."
             );
           },
         },
         handler: async (razorpayResponse) => {
+          lastFailureMessage = null;
+          setError(null);
           setStatusMessage("Verifying payment signature with server...");
           try {
             const { response: verifyResponse, data: verifyData } =
@@ -243,10 +260,8 @@ export default function CheckoutPage() {
           failureEvent?.error?.description ||
           failureEvent?.error?.reason ||
           "Payment failed at the gateway.";
-        paymentLockRef.current = false;
-        setIsSubmitting(false);
-        setStatusMessage(null);
-        setError(`${failureReason} Please try again.`);
+        lastFailureMessage = `${failureReason} Please try again.`;
+        setError(lastFailureMessage);
       });
 
       rzp.open();

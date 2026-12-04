@@ -31,12 +31,14 @@ function OrderSuccessContent() {
   const orderId = searchParams.get("orderId") || "";
   const { isHydrated, orders } = useCart();
 
-  const order = orders.find(
-    (entry) =>
-      entry.id === orderId ||
-      entry.razorpayOrderId === orderId ||
-      entry.orderNumber === orderId
-  );
+  const order = orderId
+    ? orders.find(
+        (entry) =>
+          entry.id === orderId ||
+          entry.razorpayOrderId === orderId ||
+          entry.orderNumber === orderId
+      )
+    : null;
 
   if (!isHydrated) {
     return (

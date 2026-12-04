@@ -17,6 +17,12 @@ import {
 import { ProductDetailsClient } from "@/components/product/ProductDetailsClient";
 import { ProductCard } from "@/components/product/ProductCard";
 
+export function generateStaticParams() {
+  return DEFAULT_PRODUCTS.map((product) => ({
+    handle: product.handle,
+  }));
+}
+
 export async function generateMetadata({ params }) {
   const { handle } = await params;
   const product = getProductByHandleFromList(handle, DEFAULT_PRODUCTS);
@@ -70,7 +76,7 @@ export default async function ProductDetailPage({ params }) {
         </BreadcrumbList>
       </Breadcrumb>
 
-      <ProductDetailsClient product={product} />
+      <ProductDetailsClient key={product.id} product={product} />
 
       {relatedProducts.length > 0 && (
         <section className="mt-16 border-t border-border pt-14 lg:mt-24">

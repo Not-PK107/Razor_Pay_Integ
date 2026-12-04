@@ -1,4 +1,5 @@
 import * as React from "react"
+import Link from "next/link"
 import { cn } from "cn"
 
 import { Button } from "@/components/ui/button"
@@ -42,8 +43,16 @@ function PaginationLink({
   className,
   isActive,
   size = "icon",
+  href,
   ...props
 }) {
+  const linkProps = {
+    "aria-current": isActive ? "page" : undefined,
+    "data-slot": "pagination-link",
+    "data-active": isActive,
+    ...props,
+  }
+
   return (
     <Button
       variant={isActive ? "outline" : "ghost"}
@@ -51,12 +60,7 @@ function PaginationLink({
       className={cn(className)}
       nativeButton={false}
       render={
-        <a
-          aria-current={isActive ? "page" : undefined}
-          data-slot="pagination-link"
-          data-active={isActive}
-          {...props}
-        />
+        href ? <Link href={href} {...linkProps} /> : <a {...linkProps} />
       }
     />
   )

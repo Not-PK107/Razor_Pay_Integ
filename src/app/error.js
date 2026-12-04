@@ -15,7 +15,7 @@ export default function GlobalError({ reset }) {
         moment.
       </p>
       <div className="mt-6 flex gap-3">
-        <Button type="button" onClick={() => reset()}>
+        <Button type="button" onClick={() => reset?.()}>
           Try Again
         </Button>
         <Link href="/" className={buttonVariants({ variant: "outline" })}>

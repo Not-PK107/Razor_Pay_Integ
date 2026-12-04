@@ -32,8 +32,9 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { STORE_CURRENCY } from "@/lib/catalog";
 import { formatMoney } from "@/lib/format";
-import { FREE_SHIPPING_THRESHOLD } from "@/lib/pricing";
+import { FREE_SHIPPING_THRESHOLD, MAX_ITEM_QUANTITY } from "@/lib/pricing";
 
 export function CartDrawer() {
   const {
@@ -209,6 +210,7 @@ export function CartDrawer() {
                                 variant="ghost"
                                 size="icon-xs"
                                 aria-label="Increase quantity"
+                                disabled={line.quantity >= MAX_ITEM_QUANTITY}
                                 onClick={() =>
                                   updateQuantity(line.id, line.quantity + 1)
                                 }
@@ -262,7 +264,13 @@ export function CartDrawer() {
                   <p className="text-xs text-muted-foreground">
                     {qualifiesForFreeShipping
                       ? "Your order qualifies for complimentary shipping."
-                      : `Add ₹${FREE_SHIPPING_THRESHOLD - subtotalNumeric} more for free shipping.`}
+                      : `Add ${formatMoney({
+                          amount: Math.max(
+                            0,
+                            FREE_SHIPPING_THRESHOLD - subtotalNumeric
+                          ),
+                          currencyCode: STORE_CURRENCY,
+                        })} more for free shipping.`}
                   </p>
                 </div>
 
