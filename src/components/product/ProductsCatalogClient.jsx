@@ -110,105 +110,109 @@ export function ProductsCatalogClient() {
   );
 
   return (
-    <div className="storefront-container storefront-section">
-      <div className="mb-8 flex flex-col gap-6 border-b border-border pb-8">
-        <div className="space-y-2">
-          <h1 className="storefront-heading text-3xl font-semibold sm:text-4xl">
-            {queryText
-              ? `Search: "${queryText}"`
-              : activeCategoryObj
-                ? activeCategoryObj.title
-                : "All Products"}
-          </h1>
-          <p className="max-w-2xl text-sm text-muted-foreground sm:text-base">
-            {activeCategoryObj?.description ||
-              "Explore our curated catalogue with instant category filtering and Razorpay checkout."}
-          </p>
-        </div>
+    <div className="flex flex-col">
+      <section className="storefront-surface-hero storefront-section border-b border-border">
+        <div className="storefront-container flex flex-col gap-6">
+          <div className="space-y-2">
+            <h1 className="storefront-heading text-3xl font-semibold sm:text-4xl">
+              {queryText
+                ? `Search: "${queryText}"`
+                : activeCategoryObj
+                  ? activeCategoryObj.title
+                  : "All Products"}
+            </h1>
+            <p className="max-w-2xl text-sm text-muted-foreground sm:text-base">
+              {activeCategoryObj?.description ||
+                "Explore our curated catalogue with instant category filtering and Razorpay checkout."}
+            </p>
+          </div>
 
-        {/* Category Filters */}
-        <div
-          className="flex flex-wrap items-center gap-2"
-          role="navigation"
-          aria-label="Product categories"
-        >
-          <Link
-            href={buildHref({ nextCategory: "", nextPage: 1 })}
-            className={buttonVariants({
-              variant: !categoryParam ? "default" : "outline",
-              size: "sm",
+          {/* Category Filters */}
+          <div
+            className="flex flex-wrap items-center gap-2"
+            role="navigation"
+            aria-label="Product categories"
+          >
+            <Link
+              href={buildHref({ nextCategory: "", nextPage: 1 })}
+              className={buttonVariants({
+                variant: !categoryParam ? "default" : "outline",
+                size: "sm",
+              })}
+            >
+              All
+            </Link>
+            {categories.map((cat) => {
+              const isSelected = categoryParam === cat.handle;
+              return (
+                <Link
+                  key={cat.id}
+                  href={buildHref({ nextCategory: cat.handle, nextPage: 1 })}
+                  className={buttonVariants({
+                    variant: isSelected ? "default" : "outline",
+                    size: "sm",
+                  })}
+                >
+                  {cat.title}
+                </Link>
+              );
             })}
-          >
-            All
-          </Link>
-          {categories.map((cat) => {
-            const isSelected = categoryParam === cat.handle;
-            return (
-              <Link
-                key={cat.id}
-                href={buildHref({ nextCategory: cat.handle, nextPage: 1 })}
-                className={buttonVariants({
-                  variant: isSelected ? "default" : "outline",
-                  size: "sm",
-                })}
-              >
-                {cat.title}
-              </Link>
-            );
-          })}
-        </div>
+          </div>
 
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <form
-            onSubmit={handleSearchSubmit}
-            className="flex w-full max-w-md items-center gap-2"
-          >
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                type="search"
-                name="q"
-                key={queryText}
-                defaultValue={queryText}
-                placeholder="Search products..."
-                className="pl-9"
-              />
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <form
+              onSubmit={handleSearchSubmit}
+              className="flex w-full max-w-md items-center gap-2"
+            >
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  type="search"
+                  name="q"
+                  key={queryText}
+                  defaultValue={queryText}
+                  placeholder="Search products..."
+                  className="border-border bg-background pl-9"
+                />
+              </div>
+              <Button type="submit">Search</Button>
+              {(queryText || categoryParam) && (
+                <Link
+                  href={buildHref({
+                    nextQuery: "",
+                    nextCategory: "",
+                    nextPage: 1,
+                  })}
+                  aria-label="Clear filters"
+                  className={buttonVariants({
+                    variant: "outline",
+                    size: "icon",
+                  })}
+                >
+                  <X className="size-4" />
+                </Link>
+              )}
+            </form>
+
+            <div className="flex items-center gap-4">
+              <span className="text-sm text-muted-foreground">
+                {filteredProducts.length}{" "}
+                {filteredProducts.length === 1 ? "product" : "products"}
+              </span>
+              <Suspense fallback={null}>
+                <ProductSortSelect
+                  basePath="/products"
+                  options={PRODUCT_SORT_OPTIONS}
+                  currentSort={activeSortValue}
+                />
+              </Suspense>
             </div>
-            <Button type="submit" variant="secondary">
-              Search
-            </Button>
-            {(queryText || categoryParam) && (
-              <Link
-                href={buildHref({
-                  nextQuery: "",
-                  nextCategory: "",
-                  nextPage: 1,
-                })}
-                aria-label="Clear filters"
-                className={buttonVariants({ variant: "ghost", size: "icon" })}
-              >
-                <X className="size-4" />
-              </Link>
-            )}
-          </form>
-
-          <div className="flex items-center gap-4">
-            <span className="text-sm text-muted-foreground">
-              {filteredProducts.length}{" "}
-              {filteredProducts.length === 1 ? "product" : "products"}
-            </span>
-            <Suspense fallback={null}>
-              <ProductSortSelect
-                basePath="/products"
-                options={PRODUCT_SORT_OPTIONS}
-                currentSort={activeSortValue}
-              />
-            </Suspense>
           </div>
         </div>
-      </div>
+      </section>
 
-      {paginatedProducts.length > 0 ? (
+      <section className="storefront-container storefront-section">
+        {paginatedProducts.length > 0 ? (
         <>
           <div className="grid grid-cols-2 gap-4 sm:gap-6 md:grid-cols-3 lg:grid-cols-4">
             {paginatedProducts.map((product, index) => (
@@ -278,6 +282,7 @@ export function ProductsCatalogClient() {
           )}
         </Empty>
       )}
+      </section>
     </div>
   );
 }

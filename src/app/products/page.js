@@ -10,9 +10,14 @@ export const metadata = {
 
 function ProductsFallback() {
   return (
-    <div className="storefront-container storefront-section">
-      <div className="space-y-8">
-        <Skeleton className="h-10 w-64" />
+    <div className="flex flex-col">
+      <section className="storefront-surface-hero storefront-section border-b border-border">
+        <div className="storefront-container space-y-4">
+          <Skeleton className="h-10 w-64" />
+          <Skeleton className="h-5 w-96 max-w-full" />
+        </div>
+      </section>
+      <section className="storefront-container storefront-section">
         <div className="grid grid-cols-2 gap-6 md:grid-cols-4">
           {Array.from({ length: 8 }).map((_, idx) => (
             <div key={idx} className="space-y-3">
@@ -22,7 +27,7 @@ function ProductsFallback() {
             </div>
           ))}
         </div>
-      </div>
+      </section>
     </div>
   );
 }

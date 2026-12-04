@@ -61,9 +61,9 @@ export function SiteHeader({ shopName = "Shop" }) {
             <SheetTrigger
               render={
                 <Button
-                  variant="ghost"
+                  variant="outline"
                   size="icon-sm"
-                  className="lg:hidden"
+                  className="bg-background/80 hover:bg-background lg:hidden"
                   aria-label="Open navigation menu"
                 />
               }
@@ -101,7 +101,7 @@ export function SiteHeader({ shopName = "Shop" }) {
                         onClick={() => setMobileOpen(false)}
                         className={cn(
                           buttonVariants({
-                            variant: isActive ? "secondary" : "ghost",
+                            variant: isActive ? "default" : "ghost",
                             className: "w-full justify-start",
                           })
                         )}
@@ -116,7 +116,7 @@ export function SiteHeader({ shopName = "Shop" }) {
                     className={cn(
                       buttonVariants({
                         variant: pathname?.startsWith("/wishlist")
-                          ? "secondary"
+                          ? "default"
                           : "ghost",
                         className: "w-full justify-between",
                       })
@@ -171,7 +171,7 @@ export function SiteHeader({ shopName = "Shop" }) {
         {/* Center: Desktop Nav */}
         <nav
           aria-label="Primary"
-          className="hidden items-center justify-center gap-1 lg:flex"
+          className="hidden items-center justify-center gap-1.5 lg:flex"
         >
           {navLinks.map((item) => {
             const isActive =
@@ -183,8 +183,11 @@ export function SiteHeader({ shopName = "Shop" }) {
                 key={item.href}
                 href={item.href}
                 className={buttonVariants({
-                  variant: isActive ? "secondary" : "ghost",
+                  variant: isActive ? "default" : "ghost",
                   size: "sm",
+                  className: isActive
+                    ? "px-3.5"
+                    : "px-3.5 hover:bg-background/70",
                 })}
               >
                 {item.label}
@@ -199,13 +202,17 @@ export function SiteHeader({ shopName = "Shop" }) {
             <DialogTrigger
               render={
                 <Button
-                  variant="ghost"
-                  size="icon-sm"
+                  variant="outline"
+                  size="sm"
+                  className="gap-2 bg-background/80 px-2.5 hover:bg-background sm:px-3"
                   aria-label="Search catalog"
                 />
               }
             >
               <Search className="size-4" />
+              <span className="hidden text-muted-foreground xl:inline">
+                Search
+              </span>
             </DialogTrigger>
             <DialogContent className="sm:max-w-md">
               <DialogHeader>
@@ -231,15 +238,19 @@ export function SiteHeader({ shopName = "Shop" }) {
             href="/wishlist"
             aria-label={`Wishlist (${wishlistCount} saved items)`}
             className={buttonVariants({
-              variant: pathname?.startsWith("/wishlist") ? "secondary" : "ghost",
+              variant: pathname?.startsWith("/wishlist") ? "default" : "outline",
               size: "sm",
-              className: "relative gap-1.5 px-2.5",
+              className: cn(
+                "relative gap-1.5 px-2.5",
+                !pathname?.startsWith("/wishlist") &&
+                  "bg-background/80 hover:bg-background"
+              ),
             })}
           >
             <Heart className="size-4" />
             {wishlistCount > 0 && (
               <Badge
-                variant="secondary"
+                variant={pathname?.startsWith("/wishlist") ? "secondary" : "default"}
                 className="h-5 min-w-5 px-1.5 tabular-nums"
               >
                 {wishlistCount}
@@ -252,7 +263,7 @@ export function SiteHeader({ shopName = "Shop" }) {
             variant="outline"
             size="sm"
             onClick={openCart}
-            className="gap-2 bg-background/60 px-3"
+            className="gap-2 bg-background/80 px-3 hover:bg-background"
             aria-label={`Open shopping bag (${totalQuantity} items)`}
           >
             <ShoppingBag className="size-4" />

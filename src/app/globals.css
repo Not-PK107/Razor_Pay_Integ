@@ -136,7 +136,7 @@
     --storefront-bg-canvas: color-mix(in oklch, var(--muted) 92%, var(--primary) 8%);
     --storefront-surface-hero: color-mix(in oklch, var(--secondary) 82%, var(--primary) 18%);
     --storefront-surface-subtle: color-mix(in oklch, var(--muted) 88%, var(--primary) 12%);
-    --storefront-surface-header: color-mix(in oklch, var(--muted) 90%, var(--primary) 10%);
+    --storefront-surface-header: var(--storefront-surface-hero);
     --storefront-surface-footer: color-mix(in oklch, var(--muted) 84%, var(--primary) 16%);
     --storefront-surface-media: color-mix(in oklch, var(--accent) 88%, var(--primary) 12%);
 
@@ -148,7 +148,7 @@
     --storefront-bg-canvas: color-mix(in oklch, var(--background) 96%, var(--primary) 4%);
     --storefront-surface-hero: color-mix(in oklch, var(--card) 82%, var(--primary) 18%);
     --storefront-surface-subtle: color-mix(in oklch, var(--card) 88%, var(--primary) 12%);
-    --storefront-surface-header: color-mix(in oklch, var(--background) 88%, var(--primary) 12%);
+    --storefront-surface-header: var(--storefront-surface-hero);
     --storefront-surface-footer: color-mix(in oklch, var(--card) 86%, var(--primary) 14%);
     --storefront-surface-media: color-mix(in oklch, var(--muted) 86%, var(--primary) 14%);
 

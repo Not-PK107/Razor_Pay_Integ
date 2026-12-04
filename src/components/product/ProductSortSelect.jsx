@@ -25,7 +25,10 @@ export function ProductSortSelect({ basePath, options, currentSort }) {
     <div className="inline-flex items-center gap-2 text-sm">
       <span className="text-muted-foreground">Sort by</span>
       <Select value={currentSort} onValueChange={handleValueChange}>
-        <SelectTrigger aria-label="Sort products" className="min-w-44">
+        <SelectTrigger
+          aria-label="Sort products"
+          className="min-w-44 border-border bg-background"
+        >
           <SelectValue>
             {(value) =>
               options.find((opt) => opt.value === value)?.label ?? "Sort"
