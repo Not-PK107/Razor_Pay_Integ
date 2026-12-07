@@ -13,16 +13,6 @@ export const DEFAULT_CATEGORIES = [
     title: "Audio & Tech",
     description:
       "Precision acoustic gear, wireless power, and tactile desktop hardware.",
-    image: {
-      url: "/images/products/studio-headphones.jpg",
-      altText: "Audio and Tech collection",
-      width: 900,
-      height: 1200,
-    },
-    seo: {
-      title: "Audio & Tech",
-      description: "Precision acoustic gear, wireless power, and tactile hardware.",
-    },
   },
   {
     id: "cat_workspace",
@@ -30,16 +20,6 @@ export const DEFAULT_CATEGORIES = [
     title: "Desk & Workspace",
     description:
       "Focused tools crafted from anodized aluminum, merino felt, and full-grain leather.",
-    image: {
-      url: "/images/products/mechanical-keyboard.jpg",
-      altText: "Desk and Workspace collection",
-      width: 900,
-      height: 1200,
-    },
-    seo: {
-      title: "Desk & Workspace",
-      description: "Focused workspace tools and accessories.",
-    },
   },
   {
     id: "cat_carry_travel",
@@ -47,16 +27,6 @@ export const DEFAULT_CATEGORIES = [
     title: "Carry & Travel",
     description:
       "Weather-resistant packs, travel essentials, and heavyweight organic layers.",
-    image: {
-      url: "/images/products/canvas-backpack.jpg",
-      altText: "Carry and Travel collection",
-      width: 900,
-      height: 1200,
-    },
-    seo: {
-      title: "Carry & Travel",
-      description: "Durable packs and everyday carry essentials.",
-    },
   },
   {
     id: "cat_home_living",
@@ -64,16 +34,6 @@ export const DEFAULT_CATEGORIES = [
     title: "Home & Living",
     description:
       "Hand-glazed stoneware and insulated vessels made for slow mornings.",
-    image: {
-      url: "/images/products/ceramic-pourover.jpg",
-      altText: "Home and Living collection",
-      width: 900,
-      height: 1200,
-    },
-    seo: {
-      title: "Home & Living",
-      description: "Stoneware and vessels for slow daily rituals.",
-    },
   },
 ];
 
@@ -161,7 +121,6 @@ export const DEFAULT_PRODUCTS = [
         },
       },
     ],
-    collections: [{ id: "cat_audio_tech", handle: "audio-tech", title: "Audio & Tech" }],
   },
   {
     id: "prod_monolith_keyboard",
@@ -250,10 +209,6 @@ export const DEFAULT_PRODUCTS = [
         },
       },
     ],
-    collections: [
-      { id: "cat_workspace", handle: "workspace", title: "Desk & Workspace" },
-      { id: "cat_audio_tech", handle: "audio-tech", title: "Audio & Tech" },
-    ],
   },
   {
     id: "prod_nomad_backpack",
@@ -331,7 +286,6 @@ export const DEFAULT_PRODUCTS = [
         },
       },
     ],
-    collections: [{ id: "cat_carry_travel", handle: "carry-travel", title: "Carry & Travel" }],
   },
   {
     id: "prod_sora_pourover",
@@ -406,7 +360,6 @@ export const DEFAULT_PRODUCTS = [
         },
       },
     ],
-    collections: [{ id: "cat_home_living", handle: "home-living", title: "Home & Living" }],
   },
   {
     id: "prod_merino_desk_mat",
@@ -481,7 +434,6 @@ export const DEFAULT_PRODUCTS = [
         },
       },
     ],
-    collections: [{ id: "cat_workspace", handle: "workspace", title: "Desk & Workspace" }],
   },
   {
     id: "prod_travel_tumbler",
@@ -559,10 +511,6 @@ export const DEFAULT_PRODUCTS = [
         },
       },
     ],
-    collections: [
-      { id: "cat_home_living", handle: "home-living", title: "Home & Living" },
-      { id: "cat_carry_travel", handle: "carry-travel", title: "Carry & Travel" },
-    ],
   },
   {
     id: "prod_wireless_dock",
@@ -636,10 +584,6 @@ export const DEFAULT_PRODUCTS = [
           height: 1200,
         },
       },
-    ],
-    collections: [
-      { id: "cat_audio_tech", handle: "audio-tech", title: "Audio & Tech" },
-      { id: "cat_workspace", handle: "workspace", title: "Desk & Workspace" },
     ],
   },
   {
@@ -742,10 +686,6 @@ export const DEFAULT_PRODUCTS = [
           height: 1200,
         },
       },
-    ],
-    collections: [
-      { id: "cat_carry_travel", handle: "carry-travel", title: "Carry & Travel" },
-      { id: "cat_home_living", handle: "home-living", title: "Home & Living" },
     ],
   },
 ];

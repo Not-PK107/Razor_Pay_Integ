@@ -296,7 +296,6 @@ export default function CheckoutPage() {
       }
 
       const itemsPayload = cartItems.map((item) => ({
-        productId: item.productId,
         variantId: item.variantId,
         quantity: item.quantity,
       }));

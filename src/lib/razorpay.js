@@ -2,7 +2,6 @@ import "server-only";
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import Razorpay from "razorpay";
-import { getProcessedStore, setBoundedEntry } from "@/lib/order-store";
 
 const ORDER_TOKEN_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const RECEIPT_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
@@ -340,48 +339,34 @@ export function buildVerifiedOrder({
   };
 }
 
-export function isDuplicatePaymentOrOrder({ orderId, paymentId }) {
-  const store = getProcessedStore();
-  return store.orderIds.has(orderId) || store.paymentIds.has(paymentId);
-}
-
 /**
- * Synchronously reserve an order/payment pair before async Razorpay API calls
- * to prevent concurrent double-verification races.
+ * Parse and validate a JSON plain-object request body, returning a 400 NextResponse on failure.
  */
-export function acquirePaymentProcessingLock({ orderId, paymentId }) {
-  const store = getProcessedStore();
-  if (store.orderIds.has(orderId) || store.paymentIds.has(paymentId)) {
-    return { ok: false, reason: "duplicate" };
+export async function parseJsonObjectBody(request) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { ok: false, error: "Invalid JSON request payload." },
+        { status: 400 }
+      ),
+    };
   }
-  if (
-    store.inFlightOrders.has(orderId) ||
-    store.inFlightPayments.has(paymentId)
-  ) {
-    return { ok: false, reason: "in_flight" };
-  }
-  if (orderId) store.inFlightOrders.add(orderId);
-  if (paymentId) store.inFlightPayments.add(paymentId);
-  return { ok: true };
-}
 
-export function releasePaymentProcessingLock({ orderId, paymentId }) {
-  const store = getProcessedStore();
-  if (orderId) store.inFlightOrders.delete(orderId);
-  if (paymentId) store.inFlightPayments.delete(paymentId);
-}
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { ok: false, error: "Invalid request payload." },
+        { status: 400 }
+      ),
+    };
+  }
 
-export function markPaymentAndOrderProcessed({ orderId, paymentId }) {
-  const store = getProcessedStore();
-  const now = Date.now();
-  if (orderId) {
-    store.inFlightOrders.delete(orderId);
-    setBoundedEntry(store.orderIds, orderId, now);
-  }
-  if (paymentId) {
-    store.inFlightPayments.delete(paymentId);
-    setBoundedEntry(store.paymentIds, paymentId, now);
-  }
+  return { ok: true, body };
 }
 
 /**

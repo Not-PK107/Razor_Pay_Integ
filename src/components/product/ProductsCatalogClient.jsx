@@ -26,7 +26,7 @@ import {
 import { ProductCard } from "@/components/product/ProductCard";
 import { ProductSortSelect } from "@/components/product/ProductSortSelect";
 
-export const PRODUCT_SORT_OPTIONS = [
+const PRODUCT_SORT_OPTIONS = [
   { value: "CREATED_AT", label: "Newest" },
   { value: "BEST_SELLING", label: "Best Selling" },
   { value: "PRICE_ASC", label: "Price: Low to High" },

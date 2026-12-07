@@ -1,6 +1,4 @@
 export const STORAGE_KEYS = {
-  PRODUCTS: "shop_store_products_v1",
-  CATEGORIES: "shop_store_categories_v1",
   CART: "shop_store_cart_v1",
   WISHLIST: "shop_store_wishlist_v1",
   PREFERENCES: "shop_store_preferences_v1",

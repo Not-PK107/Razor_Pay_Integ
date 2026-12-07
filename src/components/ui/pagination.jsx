@@ -1,6 +1,6 @@
 import * as React from "react"
 import Link from "next/link"
-import { cn } from "cn"
+import { cn } from "@/lib/utils"
 
 import { Button } from "@/components/ui/button"
 import { RiArrowLeftSLine, RiArrowRightSLine, RiMoreLine } from "@remixicon/react"

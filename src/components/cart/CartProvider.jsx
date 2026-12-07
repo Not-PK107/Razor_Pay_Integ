@@ -14,7 +14,11 @@ import {
   STORE_CURRENCY,
   findVariantById,
 } from "@/lib/catalog";
-import { calculateAuthoritativeCart, MAX_ITEM_QUANTITY } from "@/lib/pricing";
+import {
+  FREE_SHIPPING_THRESHOLD,
+  MAX_ITEM_QUANTITY,
+  STANDARD_SHIPPING_FEE,
+} from "@/lib/pricing";
 import {
   DEFAULT_PREFERENCES,
   STORAGE_KEYS,
@@ -114,12 +118,17 @@ function buildHydratedCart(cartItems, products) {
   }
 
   const lines = [];
+  let subtotal = 0;
+  let totalQuantity = 0;
+
   for (const item of cartItems) {
     const match = findVariantById(item.variantId, products);
     if (!match) continue;
     const { product, variant } = match;
     const unitPrice = Number(variant.price.amount);
     const lineTotal = unitPrice * item.quantity;
+    subtotal += lineTotal;
+    totalQuantity += item.quantity;
 
     lines.push({
       id: variant.id,
@@ -154,17 +163,11 @@ function buildHydratedCart(cartItems, products) {
     });
   }
 
-  const summary = calculateAuthoritativeCart(
-    lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity })),
-    products
-  );
-
-  const subtotal = summary.ok
-    ? summary.subtotalAmount
-    : lines.reduce((sum, l) => sum + Number(l.cost.totalAmount.amount), 0);
-  const shipping = summary.ok ? summary.shippingAmount : 0;
-  const total = summary.ok ? summary.totalAmount : subtotal;
-  const totalQuantity = lines.reduce((sum, l) => sum + l.quantity, 0);
+  const shipping =
+    subtotal === 0 || subtotal >= FREE_SHIPPING_THRESHOLD
+      ? 0
+      : STANDARD_SHIPPING_FEE;
+  const total = subtotal + shipping;
 
   return {
     totalQuantity,
@@ -178,8 +181,6 @@ function buildHydratedCart(cartItems, products) {
 }
 
 export function CartProvider({ children }) {
-  const products = DEFAULT_PRODUCTS;
-  const categories = DEFAULT_CATEGORIES;
   const [cartItems, setCartItems] = useState([]);
   const [wishlist, setWishlist] = useState([]);
   const [preferences, setPreferences] = useState(DEFAULT_PREFERENCES);
@@ -192,10 +193,16 @@ export function CartProvider({ children }) {
   useEffect(() => {
     const syncFromStorage = () => {
       setCartItems(
-        sanitizeStoredCartItems(readStorage(STORAGE_KEYS.CART, []), products)
+        sanitizeStoredCartItems(
+          readStorage(STORAGE_KEYS.CART, []),
+          DEFAULT_PRODUCTS
+        )
       );
       setWishlist(
-        sanitizeStoredWishlist(readStorage(STORAGE_KEYS.WISHLIST, []), products)
+        sanitizeStoredWishlist(
+          readStorage(STORAGE_KEYS.WISHLIST, []),
+          DEFAULT_PRODUCTS
+        )
       );
       setPreferences(
         sanitizeStoredPreferences(
@@ -215,7 +222,7 @@ export function CartProvider({ children }) {
     };
     window.addEventListener("storage", handleStorageEvent);
     return () => window.removeEventListener("storage", handleStorageEvent);
-  }, [products]);
+  }, []);
 
   useEffect(() => {
     if (!isHydrated) return;
@@ -241,56 +248,53 @@ export function CartProvider({ children }) {
   const closeCart = useCallback(() => setIsOpen(false), []);
   const clearError = useCallback(() => setError(null), []);
 
-  const addItem = useCallback(
-    (variantId, quantity = 1) => {
-      setError(null);
-      const match = findVariantById(variantId, products);
-      if (!match) {
-        setError("Selected product variant could not be found.");
-        setIsOpen(true);
-        return;
-      }
-
-      const { product, variant } = match;
-      if (!product.availableForSale || !variant.availableForSale) {
-        setError(`${product.title} (${variant.title}) is currently sold out.`);
-        setIsOpen(true);
-        return;
-      }
-
-      const parsedQty = Number(quantity);
-      const safeAddQty = Number.isFinite(parsedQty)
-        ? Math.max(1, Math.min(MAX_ITEM_QUANTITY, Math.trunc(parsedQty) || 1))
-        : 1;
-
-      setCartItems((prev) => {
-        const existingIndex = prev.findIndex((i) => i.variantId === variantId);
-        if (existingIndex >= 0) {
-          return prev.map((item, idx) =>
-            idx === existingIndex
-              ? {
-                  ...item,
-                  quantity: Math.min(
-                    MAX_ITEM_QUANTITY,
-                    item.quantity + safeAddQty
-                  ),
-                }
-              : item
-          );
-        }
-        return [
-          ...prev,
-          {
-            productId: product.id,
-            variantId,
-            quantity: safeAddQty,
-          },
-        ];
-      });
+  const addItem = useCallback((variantId, quantity = 1) => {
+    setError(null);
+    const match = findVariantById(variantId, DEFAULT_PRODUCTS);
+    if (!match) {
+      setError("Selected product variant could not be found.");
       setIsOpen(true);
-    },
-    [products]
-  );
+      return;
+    }
+
+    const { product, variant } = match;
+    if (!product.availableForSale || !variant.availableForSale) {
+      setError(`${product.title} (${variant.title}) is currently sold out.`);
+      setIsOpen(true);
+      return;
+    }
+
+    const parsedQty = Number(quantity);
+    const safeAddQty = Number.isFinite(parsedQty)
+      ? Math.max(1, Math.min(MAX_ITEM_QUANTITY, Math.trunc(parsedQty) || 1))
+      : 1;
+
+    setCartItems((prev) => {
+      const existingIndex = prev.findIndex((i) => i.variantId === variantId);
+      if (existingIndex >= 0) {
+        return prev.map((item, idx) =>
+          idx === existingIndex
+            ? {
+                ...item,
+                quantity: Math.min(
+                  MAX_ITEM_QUANTITY,
+                  item.quantity + safeAddQty
+                ),
+              }
+            : item
+        );
+      }
+      return [
+        ...prev,
+        {
+          productId: product.id,
+          variantId,
+          quantity: safeAddQty,
+        },
+      ];
+    });
+    setIsOpen(true);
+  }, []);
 
   const updateQuantity = useCallback((variantId, quantity) => {
     setError(null);
@@ -346,7 +350,7 @@ export function CartProvider({ children }) {
         !verifiedOrder.razorpayOrderId ||
         !verifiedOrder.razorpayPaymentId
       ) {
-        return { ok: false, orders: [], duplicate: false };
+        return;
       }
 
       setOrders((prev) => {
@@ -361,47 +365,70 @@ export function CartProvider({ children }) {
       if (clearCart) {
         setCartItems([]);
       }
-      return { ok: true, duplicate: false };
     },
     []
   );
 
   const cart = useMemo(
-    () => buildHydratedCart(cartItems, products),
-    [cartItems, products]
+    () => buildHydratedCart(cartItems, DEFAULT_PRODUCTS),
+    [cartItems]
   );
 
   const totalQuantity = cart.totalQuantity;
   const wishlistCount = wishlist.length;
 
+  const contextValue = useMemo(
+    () => ({
+      isHydrated,
+      products: DEFAULT_PRODUCTS,
+      categories: DEFAULT_CATEGORIES,
+      cart,
+      cartItems,
+      totalQuantity,
+      isOpen,
+      setIsOpen,
+      openCart,
+      closeCart,
+      error,
+      clearError,
+      addItem,
+      updateQuantity,
+      removeItem,
+      wishlist,
+      wishlistCount,
+      toggleWishlist,
+      isWishlisted,
+      preferences,
+      updatePreferences,
+      orders,
+      recordVerifiedOrder,
+    }),
+    [
+      isHydrated,
+      cart,
+      cartItems,
+      totalQuantity,
+      isOpen,
+      openCart,
+      closeCart,
+      error,
+      clearError,
+      addItem,
+      updateQuantity,
+      removeItem,
+      wishlist,
+      wishlistCount,
+      toggleWishlist,
+      isWishlisted,
+      preferences,
+      updatePreferences,
+      orders,
+      recordVerifiedOrder,
+    ]
+  );
+
   return (
-    <CartContext.Provider
-      value={{
-        isHydrated,
-        products,
-        categories,
-        cart,
-        cartItems,
-        totalQuantity,
-        isOpen,
-        setIsOpen,
-        openCart,
-        closeCart,
-        error,
-        clearError,
-        addItem,
-        updateQuantity,
-        removeItem,
-        wishlist,
-        wishlistCount,
-        toggleWishlist,
-        isWishlisted,
-        preferences,
-        updatePreferences,
-        orders,
-        recordVerifiedOrder,
-      }}
-    >
+    <CartContext.Provider value={contextValue}>
       {children}
     </CartContext.Provider>
   );

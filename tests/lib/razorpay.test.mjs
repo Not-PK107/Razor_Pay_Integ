@@ -2,7 +2,6 @@ import crypto from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  acquirePaymentProcessingLock,
   buildUpdatedReceiptCookieValue,
   createOrderIntegrityToken,
   createRazorpayClient,
@@ -10,9 +9,7 @@ import {
   getRazorpayWebhookSecret,
   handleRazorpayRouteError,
   hasValidReceiptCookieAccess,
-  isDuplicatePaymentOrOrder,
-  markPaymentAndOrderProcessed,
-  releasePaymentProcessingLock,
+  parseJsonObjectBody,
   verifyOrderIntegrityToken,
   verifyRazorpaySignature,
   verifyRazorpayWebhookSignature,
@@ -280,43 +277,32 @@ test("verifyRazorpaySignature validates HMAC-SHA256 signatures in constant time"
   );
 });
 
-test("in-flight payment locks, duplicate detection, and bounded LRU store work properly", () => {
-  delete globalThis.__shopVerifiedRazorpayStore;
-
-  const orderId = "order_lock_1";
-  const paymentId = "pay_lock_1";
-
-  assert.deepEqual(acquirePaymentProcessingLock({ orderId, paymentId }), { ok: true });
-  assert.deepEqual(acquirePaymentProcessingLock({ orderId, paymentId }), {
-    ok: false,
-    reason: "in_flight",
+test("parseJsonObjectBody parses plain objects and rejects invalid JSON or non-object payloads", async () => {
+  const validReq = new Request("http://localhost:3000/api/test", {
+    method: "POST",
+    body: JSON.stringify({ ok: true }),
   });
-  assert.deepEqual(acquirePaymentProcessingLock({ orderId, paymentId: "pay_other" }), {
-    ok: false,
-    reason: "in_flight",
+  const parsed = await parseJsonObjectBody(validReq);
+  assert.equal(parsed.ok, true);
+  assert.deepEqual(parsed.body, { ok: true });
+
+  const badJsonReq = new Request("http://localhost:3000/api/test", {
+    method: "POST",
+    body: "{bad",
   });
+  const badJson = await parseJsonObjectBody(badJsonReq);
+  assert.equal(badJson.ok, false);
+  assert.equal(badJson.response.status, 400);
 
-  releasePaymentProcessingLock({ orderId, paymentId });
-  assert.deepEqual(acquirePaymentProcessingLock({ orderId, paymentId }), { ok: true });
-
-  markPaymentAndOrderProcessed({ orderId, paymentId });
-  assert.equal(isDuplicatePaymentOrOrder({ orderId, paymentId: "unseen" }), true);
-  assert.equal(isDuplicatePaymentOrOrder({ orderId: "unseen", paymentId }), true);
-  assert.equal(isDuplicatePaymentOrOrder({ orderId: "unseen", paymentId: "unseen" }), false);
-  assert.deepEqual(acquirePaymentProcessingLock({ orderId, paymentId }), {
-    ok: false,
-    reason: "duplicate",
-  });
-
-  // Bounded eviction above 10000 entries
-  for (let i = 0; i < 10005; i++) {
-    markPaymentAndOrderProcessed({ orderId: `ord_bound_${i}`, paymentId: `pay_bound_${i}` });
+  for (const invalid of [null, [], "str", 123]) {
+    const req = new Request("http://localhost:3000/api/test", {
+      method: "POST",
+      body: JSON.stringify(invalid),
+    });
+    const res = await parseJsonObjectBody(req);
+    assert.equal(res.ok, false);
+    assert.equal(res.response.status, 400);
   }
-  assert.equal(isDuplicatePaymentOrOrder({ orderId: "ord_bound_0", paymentId: "pay_bound_0" }), false);
-  assert.equal(
-    isDuplicatePaymentOrOrder({ orderId: "ord_bound_10004", paymentId: "pay_bound_10004" }),
-    true
-  );
 });
 
 test("handleRazorpayRouteError sanitizes upstream messages and maps HTTP status codes", async () => {

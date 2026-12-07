@@ -11,6 +11,7 @@ import {
   buildVerifiedOrder,
   createRazorpayClient,
   handleRazorpayRouteError,
+  parseJsonObjectBody,
   verifyOrderIntegrityToken,
   verifyRazorpaySignature,
 } from "@/lib/razorpay";
@@ -19,26 +20,47 @@ import { validateCustomerPayload } from "@/lib/validation";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+function isPaymentMatchingOrder(payment, { razorpayOrderId, cartCalc, status }) {
+  return Boolean(
+    payment &&
+      payment.order_id === razorpayOrderId &&
+      Number(payment.amount) === cartCalc.amountInPaise &&
+      payment.currency === cartCalc.currencyCode &&
+      payment.status === status
+  );
+}
+
+function createCheckoutVerifiedOrder({
+  razorpayOrderId,
+  razorpayPaymentId,
+  payment,
+  cartCalc,
+  customer,
+}) {
+  return buildVerifiedOrder({
+    razorpayOrderId,
+    razorpayPaymentId,
+    paymentMethod: payment.method || "razorpay",
+    summary: {
+      currencyCode: cartCalc.currencyCode,
+      totalQuantity: cartCalc.totalQuantity,
+      subtotalAmount: cartCalc.subtotalAmount,
+      shippingAmount: cartCalc.shippingAmount,
+      totalAmount: cartCalc.totalAmount,
+    },
+    items: cartCalc.items,
+    customer,
+    verifiedVia: "checkout",
+  });
+}
+
 export async function POST(request) {
   let lockTarget = null;
 
   try {
-    let body;
-    try {
-      body = await request.json();
-    } catch {
-      return NextResponse.json(
-        { ok: false, error: "Invalid JSON request payload." },
-        { status: 400 }
-      );
-    }
-
-    if (!body || typeof body !== "object" || Array.isArray(body)) {
-      return NextResponse.json(
-        { ok: false, error: "Invalid request payload." },
-        { status: 400 }
-      );
-    }
+    const parsed = await parseJsonObjectBody(request);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.body;
 
     const razorpayOrderId = String(body.razorpay_order_id || "").trim();
     const razorpayPaymentId = String(body.razorpay_payment_id || "").trim();
@@ -126,26 +148,18 @@ export async function POST(request) {
         const { client } = createRazorpayClient();
         const fetched = await client.payments.fetch(razorpayPaymentId);
         if (
-          fetched &&
-          fetched.order_id === razorpayOrderId &&
-          Number(fetched.amount) === cartCalc.amountInPaise &&
-          fetched.currency === cartCalc.currencyCode &&
-          fetched.status === "captured"
+          isPaymentMatchingOrder(fetched, {
+            razorpayOrderId,
+            cartCalc,
+            status: "captured",
+          })
         ) {
-          existingOrder = buildVerifiedOrder({
+          existingOrder = createCheckoutVerifiedOrder({
             razorpayOrderId,
             razorpayPaymentId,
-            paymentMethod: fetched.method || "razorpay",
-            summary: {
-              currencyCode: cartCalc.currencyCode,
-              totalQuantity: cartCalc.totalQuantity,
-              subtotalAmount: cartCalc.subtotalAmount,
-              shippingAmount: cartCalc.shippingAmount,
-              totalAmount: cartCalc.totalAmount,
-            },
-            items: cartCalc.items,
+            payment: fetched,
+            cartCalc,
             customer: customerCheck.customer,
-            verifiedVia: "checkout",
           });
           await markDurablePaymentProcessed({
             orderId: razorpayOrderId,
@@ -179,11 +193,11 @@ export async function POST(request) {
     let payment = await client.payments.fetch(razorpayPaymentId);
 
     if (
-      payment &&
-      payment.order_id === razorpayOrderId &&
-      Number(payment.amount) === cartCalc.amountInPaise &&
-      payment.currency === cartCalc.currencyCode &&
-      payment.status === "authorized"
+      isPaymentMatchingOrder(payment, {
+        razorpayOrderId,
+        cartCalc,
+        status: "authorized",
+      })
     ) {
       payment = await client.payments.capture(
         razorpayPaymentId,
@@ -193,11 +207,11 @@ export async function POST(request) {
     }
 
     if (
-      !payment ||
-      payment.order_id !== razorpayOrderId ||
-      Number(payment.amount) !== cartCalc.amountInPaise ||
-      payment.currency !== cartCalc.currencyCode ||
-      payment.status !== "captured"
+      !isPaymentMatchingOrder(payment, {
+        razorpayOrderId,
+        cartCalc,
+        status: "captured",
+      })
     ) {
       return NextResponse.json(
         {
@@ -209,20 +223,12 @@ export async function POST(request) {
       );
     }
 
-    const verifiedOrder = buildVerifiedOrder({
+    const verifiedOrder = createCheckoutVerifiedOrder({
       razorpayOrderId,
       razorpayPaymentId,
-      paymentMethod: payment.method || "razorpay",
-      summary: {
-        currencyCode: cartCalc.currencyCode,
-        totalQuantity: cartCalc.totalQuantity,
-        subtotalAmount: cartCalc.subtotalAmount,
-        shippingAmount: cartCalc.shippingAmount,
-        totalAmount: cartCalc.totalAmount,
-      },
-      items: cartCalc.items,
+      payment,
+      cartCalc,
       customer: customerCheck.customer,
-      verifiedVia: "checkout",
     });
 
     await markDurablePaymentProcessed({

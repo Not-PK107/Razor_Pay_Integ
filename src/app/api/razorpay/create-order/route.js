@@ -6,6 +6,7 @@ import {
   createOrderIntegrityToken,
   createRazorpayClient,
   handleRazorpayRouteError,
+  parseJsonObjectBody,
 } from "@/lib/razorpay";
 import { validateCustomerPayload } from "@/lib/validation";
 
@@ -14,22 +15,9 @@ export const dynamic = "force-dynamic";
 
 export async function POST(request) {
   try {
-    let body;
-    try {
-      body = await request.json();
-    } catch {
-      return NextResponse.json(
-        { ok: false, error: "Invalid JSON request payload." },
-        { status: 400 }
-      );
-    }
-
-    if (!body || typeof body !== "object" || Array.isArray(body)) {
-      return NextResponse.json(
-        { ok: false, error: "Invalid request payload." },
-        { status: 400 }
-      );
-    }
+    const parsed = await parseJsonObjectBody(request);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.body;
 
     const customerCheck = validateCustomerPayload(body.customer);
     if (!customerCheck.ok) {

@@ -13,7 +13,7 @@ test("storage constants have expected defaults and unique key names", () => {
   assert.equal(DEFAULT_PREFERENCES.preferredSort, "CREATED_AT");
   const values = Object.values(STORAGE_KEYS);
   assert.equal(new Set(values).size, values.length);
-  assert.ok(values.length >= 7);
+  assert.equal(values.length, 5);
 });
 
 test("isBrowser, readStorage, writeStorage, and removeStorage handle Node environment safely", () => {
