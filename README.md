@@ -23,6 +23,7 @@ Shop is a full-stack e-commerce application built with the Next.js App Router, R
 - [Configuration Notes](#configuration-notes)
 - [Production Database Integration](#production-database-integration)
 - [Deployment](#deployment)
+- [Versioning & Releases](#versioning--releases)
 - [Troubleshooting](#troubleshooting)
 - [License](#license)
 
@@ -210,6 +211,22 @@ Deploy as a single full-stack Next.js application (Node.js runtime) so the store
    - `RAZORPAY_WEBHOOK_SECRET` *(recommended in production)*
 
 **Important:** Keep API keys, database connection strings, and payment credentials in environment variables. Never commit `.env.local` or secret credentials to your repository.
+
+---
+
+## Versioning & Releases
+
+This project follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`) with release history tracked in [CHANGELOG.md](./CHANGELOG.md):
+
+1. Move release notes from `[Unreleased]` into a new dated version section in `CHANGELOG.md`.
+2. Bump the package version (syncing `package.json` and `package-lock.json`) and create a Git tag:
+   ```bash
+   npm version patch   # or minor / major
+   ```
+3. Push the release commit and tag to trigger CI verification on the tag:
+   ```bash
+   git push origin main --follow-tags
+   ```
 
 ---
 
