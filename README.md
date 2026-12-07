@@ -5,6 +5,7 @@
 Shop is a full-stack e-commerce application built with the Next.js App Router, React 19, Tailwind CSS v4, Base UI / shadcn/ui, and the official Razorpay Node.js SDK. It pairs a minimal, responsive storefront UI with authoritative server-side cart pricing and HMAC SHA256 payment verification.
 
 [![CI](https://github.com/Not-PK107/Razor_Pay_Integ/actions/workflows/ci.yml/badge.svg)](https://github.com/Not-PK107/Razor_Pay_Integ/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Not-PK107/Razor_Pay_Integ)](https://github.com/Not-PK107/Razor_Pay_Integ/releases/latest)
 [![shadcn/ui](https://img.shields.io/badge/shadcn%2Fui-base--sera-18181B?style=flat)](https://ui.shadcn.com/)
 
 ---
