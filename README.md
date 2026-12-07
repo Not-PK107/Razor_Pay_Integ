@@ -25,6 +25,7 @@ Shop is a full-stack e-commerce application built with the Next.js App Router, R
 - [Key Features](#key-features)
 - [Folder Structure](#folder-structure)
 - [Configuration Notes](#configuration-notes)
+- [Production Database Integration](#production-database-integration)
 - [Deployment](#deployment)
 - [Troubleshooting](#troubleshooting)
 - [License](#license)
@@ -34,9 +35,9 @@ Shop is a full-stack e-commerce application built with the Next.js App Router, R
 ## Architecture Overview
 
 - **Next.js App Router (`src/app/`):** Renders the storefront pages (`/` home, `/products`, `/products/[handle]`, `/wishlist`, `/checkout`, `/order-success`) and hosts the server-only Razorpay API routes.
-- **Catalog & Authoritative Pricing (`src/lib/catalog.js`, `src/lib/pricing.js`):** Defines the curated INR catalog (8 multi-variant products across 4 categories) and computes line totals, shipping thresholds (`₹99` standard shipping, free at `₹999+`), and payable amounts in paise on both client preview and server.
-- **Session & Browser Persistence (`src/components/cart/CartProvider.jsx`, `src/lib/storage.js`):** Manages cart items, slide-over shopping bag (`CartDrawer`), wishlist, sort preferences, and verified order receipts in React context backed by `localStorage`, plus server-backed receipt recovery on `/order-success` via an `HttpOnly` signed cookie (`/api/razorpay/order-status`).
-- **Razorpay Server Integration (`src/lib/razorpay.js`, `src/lib/order-store.js`):** Uses `server-only`, the `razorpay` Node.js SDK, `crypto.timingSafeEqual` HMAC SHA256 verification, signed order integrity tokens (binding order ID, payable amount, items, and customer details), `captured` payment checks, a Razorpay webhook handler (`/api/razorpay/webhook`), and a durable payment/order store (Redis REST when `UPSTASH_REDIS_REST_*` / `KV_REST_API_*` is configured, or atomic file-backed storage in `.data/razorpay-store.json` for single-node deployments).
+- **Catalog & Authoritative Pricing (`src/lib/catalog.js`, `src/lib/pricing.js`):** Defines the seeded INR catalog (8 multi-variant products across 4 categories) and computes line totals, shipping thresholds (`₹99` standard shipping, free at `₹999+`), and payable amounts in paise on both client preview and server. *(In production, product catalog and stock levels should be backed by a database.)*
+- **Session & Browser Persistence (`src/components/cart/CartProvider.jsx`, `src/lib/storage.js`):** Currently manages cart items, slide-over shopping bag (`CartDrawer`), wishlist, sort preferences, and client-side order receipts in React context backed by browser `localStorage` for local/demo convenience, alongside server-backed receipt recovery on `/order-success` via an `HttpOnly` signed cookie (`/api/razorpay/order-status`). *(For production, replace `localStorage` persistence with database-backed user carts, wishlists, and order history.)*
+- **Razorpay Server Integration (`src/lib/razorpay.js`, `src/lib/order-store.js`):** Uses `server-only`, the `razorpay` Node.js SDK, `crypto.timingSafeEqual` HMAC SHA256 verification, signed order integrity tokens (binding order ID, payable amount, items, and customer details), `captured` payment checks, a Razorpay webhook handler (`/api/razorpay/webhook`), and a payment/order store (Redis REST when `UPSTASH_REDIS_REST_*` / `KV_REST_API_*` is configured, or atomic file-backed storage in `.data/razorpay-store.json` for local/single-node setups). *(For production deployments, integrate a durable relational or document database alongside idempotency locking.)*
 
 ---
 
@@ -182,19 +183,37 @@ npm run start
 
 ---
 
+## Production Database Integration
+
+As currently built, this project is configured for local development and demonstration without a primary database:
+
+- **Client state (`src/lib/storage.js`):** Cart items, wishlist entries, sort preferences, and client-side order receipts are stored in browser `localStorage`, which is scoped to a single browser and lost if site data is cleared.
+- **Product catalog (`src/lib/catalog.js`):** Products, variants, prices, and stock indicators are defined statically in code rather than managed dynamically.
+- **Order & payment store (`src/lib/order-store.js`):** Server-side payment locks and order records default to a local JSON file (`.data/razorpay-store.json`) on single-node setups or Redis REST (`UPSTASH_REDIS_REST_*` / `KV_REST_API_*`) for ephemeral/TTL coordination.
+
+**Before deploying to production**, you should integrate a persistent database (such as **PostgreSQL** with Prisma or Drizzle, **MySQL**, or **MongoDB**) to handle:
+
+1. **Orders, Payments & Webhook Audit Trail:** Persist created orders, Razorpay `order_id` / `payment_id` mappings, customer shipping details, payment verification status, and webhook events (`payment.captured`, `order.paid`, `payment.failed`) with transactional guarantees and idempotency checks.
+2. **Dynamic Catalog & Inventory Management:** Move product pricing, variants, and real-time stock quantities into the database so inventory can be decremented atomically when payments are captured.
+3. **Cross-Device Carts, Wishlists & Order History:** Pair database persistence with user authentication/session management so carts, wishlists, and past order receipts are preserved across browsers and devices instead of relying on `localStorage`.
+
+---
+
 ## Deployment
 
 Deploy as a single full-stack Next.js application (Node.js runtime) so the storefront pages and `/api/razorpay/*` route handlers run together on the same origin.
 
 1. Push the repository to your Git provider (or connect it to your Node.js hosting platform such as Vercel, Zoho Catalyst, or a Node server).
-2. Configure the build and start commands:
+2. Provision your production database (and optionally Redis REST for distributed payment locks) and configure the corresponding connection environment variables.
+3. Configure the build and start commands:
    - Build: `npm run build`
    - Start: `npm run start`
-3. Set the required server environment variables in your hosting dashboard:
+4. Set the required server environment variables in your hosting dashboard:
    - `RAZORPAY_KEY_ID`
    - `RAZORPAY_KEY_SECRET`
+   - `RAZORPAY_WEBHOOK_SECRET` *(recommended in production)*
 
-**Important:** Keep API keys and payment credentials in environment variables. Never commit `.env.local` or secret credentials to your repository.
+**Important:** Keep API keys, database connection strings, and payment credentials in environment variables. Never commit `.env.local` or secret credentials to your repository.
 
 ---
 
