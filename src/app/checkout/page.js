@@ -46,29 +46,49 @@ import { Skeleton } from "@/components/ui/skeleton";
 const RAZORPAY_SCRIPT_URL = "https://checkout.razorpay.com/v1/checkout.js";
 let razorpayScriptPromise = null;
 
+const TRANSIENT_GATEWAY_STATUSES = new Set([502, 503, 504]);
+const PAYMENT_RETRY_DELAYS_MS = [800, 1600];
+
+function waitMs(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 async function postPaymentJson(path, payload) {
-  let response;
-  try {
-    response = await fetch(path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-  } catch {
-    throw new Error(
-      `Unable to reach payment API (${path}). Please check your connection and try again.`
-    );
-  }
+  for (let attempt = 0; attempt <= PAYMENT_RETRY_DELAYS_MS.length; attempt += 1) {
+    let response;
+    try {
+      response = await fetch(path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+    } catch {
+      if (attempt < PAYMENT_RETRY_DELAYS_MS.length) {
+        await waitMs(PAYMENT_RETRY_DELAYS_MS[attempt]);
+        continue;
+      }
+      throw new Error(
+        `Unable to reach payment API (${path}). Please check your connection and try again.`
+      );
+    }
 
-  const contentType = response.headers.get("content-type") || "";
-  if (!contentType.includes("application/json")) {
-    throw new Error(
-      `Payment endpoint (${path}) returned HTTP ${response.status} instead of JSON.`
-    );
-  }
+    const contentType = response.headers.get("content-type") || "";
+    if (!contentType.includes("application/json")) {
+      if (
+        TRANSIENT_GATEWAY_STATUSES.has(response.status) &&
+        attempt < PAYMENT_RETRY_DELAYS_MS.length
+      ) {
+        await waitMs(PAYMENT_RETRY_DELAYS_MS[attempt]);
+        continue;
+      }
+      throw new Error(
+        `Payment endpoint (${path}) returned HTTP ${response.status} instead of JSON.`
+      );
+    }
 
-  const data = await response.json();
-  return { response, data };
+    const data = await response.json();
+    return { response, data };
+  }
 }
 
 function loadRazorpayScript() {
