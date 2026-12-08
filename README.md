@@ -1,4 +1,4 @@
-# Shop
+# Razorpay Shop
 
 **A modern Next.js e-commerce storefront with server-verified Razorpay checkout and shadcn/ui.**
 
@@ -7,6 +7,8 @@ Shop is a full-stack e-commerce application built with the Next.js App Router, R
 [![CI](https://github.com/Not-PK107/Razor_Pay_Integ/actions/workflows/ci.yml/badge.svg)](https://github.com/Not-PK107/Razor_Pay_Integ/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/Not-PK107/Razor_Pay_Integ)](https://github.com/Not-PK107/Razor_Pay_Integ/releases/latest)
 [![shadcn/ui](https://img.shields.io/badge/shadcn%2Fui-base--sera-18181B?style=flat)](https://ui.shadcn.com/)
+
+**Live Demo:** [https://razor-pay-integ-mivcglej.onslate.in](https://razor-pay-integ-mivcglej.onslate.in)
 
 ---
 
@@ -77,13 +79,6 @@ RAZORPAY_KEY_ID=rzp_test_your_key_id_here
 RAZORPAY_KEY_SECRET=your_razorpay_key_secret_here
 ```
 
-| Variable | Required | Scope | Description |
-| --- | --- | --- | --- |
-| `RAZORPAY_KEY_ID` | Yes | Server (returned to browser by `/api/razorpay/create-order`) | Razorpay Key ID (`rzp_test_...` or `rzp_live_...`) used to initialize the Razorpay client and open the browser Checkout modal. |
-| `RAZORPAY_KEY_SECRET` | Yes | Server-only | Razorpay Key Secret used strictly on the server to authenticate Razorpay SDK requests and compute HMAC SHA256 signatures. Never exposed to the browser. |
-| `RAZORPAY_WEBHOOK_SECRET` | Optional (recommended for production) | Server-only | Razorpay Webhook Secret used to verify `x-razorpay-signature` on `/api/razorpay/webhook` (`payment.captured`, `order.paid`, `payment.failed`). |
-| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Optional (multi-instance / serverless) | Server-only | Enables distributed locks and persistent order storage via Redis REST (`KV_REST_API_*` is also supported). Defaults to local atomic file storage (`.data/razorpay-store.json`). |
-
 ### 3. Run the Development Server
 
 Start the local development server:
@@ -122,57 +117,6 @@ npm run start
 
 ---
 
-## Folder Structure
-
-```text
-├── .env.example                          # Razorpay environment variable template
-├── components.json                       # shadcn/ui configuration (base-sera, mist, remixicon, JSX)
-├── eslint.config.mjs                     # ESLint configuration (eslint-config-next)
-├── jsconfig.json                         # Path alias (@/* -> ./src/*)
-├── next.config.mjs                       # Next.js configuration
-├── package.json                          # Scripts and dependencies (npm)
-├── postcss.config.mjs                    # Tailwind CSS v4 PostCSS plugin configuration
-├── public/
-│   └── images/products/                  # Local studio product photography (.jpg)
-└── src/
-    ├── app/
-    │   ├── api/razorpay/
-    │   │   ├── create-order/route.js     # Authoritative order creation endpoint
-    │   │   ├── order-status/route.js     # Signed-cookie order receipt recovery endpoint
-    │   │   ├── verify-payment/route.js   # HMAC SHA256 & Razorpay API verification
-    │   │   └── webhook/route.js          # Razorpay webhook reconciliation endpoint
-    │   ├── checkout/page.js              # Shipping form, Razorpay Checkout & retry recovery
-    │   ├── order-success/page.js         # Verified order confirmation receipt
-    │   ├── products/                     # Catalogue index and [handle] detail pages
-    │   ├── wishlist/page.js              # Saved wishlist products
-    │   ├── error.js                      # Global storefront error boundary
-    │   ├── globals.css                   # Tailwind v4 theme & storefront tokens
-    │   ├── layout.js                     # Root layout, Geist fonts, CartProvider
-    │   ├── loading.js                    # Root route loading skeleton
-    │   ├── not-found.js                  # 404 page
-    │   └── page.js                       # Storefront homepage
-    ├── components/
-    │   ├── cart/                         # CartProvider (store state) & CartDrawer
-    │   ├── layout/                       # SiteHeader & SiteFooter
-    │   ├── product/                      # ProductCard, Gallery, Details, Sort, Wishlist
-    │   └── ui/                           # shadcn/ui primitives (@base-ui/react)
-    └── lib/
-        ├── catalog.js                    # Seeded products, categories, filter/sort helpers
-        ├── format.js                     # INR currency formatter & HTML stripper
-        ├── order-store.js                # Durable payment locks & order store (Redis REST / file / memory)
-        ├── pricing.js                    # Authoritative cart & shipping calculation
-        ├── razorpay.js                   # Server-only SDK client, HMAC, & error helper
-        ├── storage.js                    # Browser localStorage read/write helpers
-        ├── utils.js                      # shadcn/ui cn utility re-export
-        └── validation.js                 # Shared client/server customer validation
-└── tests/
-    ├── api/                              # Razorpay API route tests
-    ├── helpers/                          # Node ESM/JSX test loader hooks
-    ├── lib/                              # Catalog, pricing, storage, validation & crypto tests
-    └── ui/                               # SSR component & page tests
-```
-
----
 
 ## Configuration Notes
 
@@ -242,8 +186,5 @@ This project follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PA
 - **Missing `/order-success` receipt after clearing browser storage:**
   Verified orders are persisted in `localStorage` and also backed by the server store via an `HttpOnly` signed receipt cookie (`/api/razorpay/order-status`). If a browser blocks cookies and storage is cleared, the receipt cannot be recovered without logging in.
 
----
 
-## License
 
-This repository is marked `"private": true` in `package.json` and is provided for demonstration and educational use.
