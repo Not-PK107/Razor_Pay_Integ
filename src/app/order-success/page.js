@@ -45,7 +45,6 @@ function OrderSuccessContent() {
   useEffect(() => {
     if (!isHydrated || !orderId || localOrder) return;
     let cancelled = false;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setIsFetchingServerOrder(true);
 
     fetch(`/api/razorpay/order-status?orderId=${encodeURIComponent(orderId)}`, {

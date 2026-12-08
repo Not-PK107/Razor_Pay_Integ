@@ -170,7 +170,6 @@ export default function CheckoutPage() {
       Array.isArray(saved.items) &&
       saved.customer
     ) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setPendingVerification(saved);
       setForm((prev) => ({ ...prev, ...saved.customer }));
       setError(

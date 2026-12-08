@@ -7,6 +7,7 @@ import { WishlistButton } from "@/components/product/WishlistButton";
 import { formatMoney } from "@/lib/format";
 
 export function ProductCard({ product, eager = false }) {
+
   if (!product) return null;
 
   const primaryImage = product.featuredImage || product.images?.[0];
