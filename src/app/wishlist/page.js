@@ -1,8 +1,10 @@
 "use client";
 
+import { useMemo } from "react";
 import Link from "next/link";
 import { ArrowRight, Heart } from "lucide-react";
-import { useCart } from "@/components/cart/CartProvider";
+import { useWishlist } from "@/components/cart/CartProvider";
+import { DEFAULT_PRODUCTS } from "@/lib/catalog";
 import { buttonVariants } from "@/components/ui/button";
 import {
   Empty,
@@ -16,11 +18,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ProductCard } from "@/components/product/ProductCard";
 
 export default function WishlistPage() {
-  const { isHydrated, products, wishlist } = useCart();
+  const { isHydrated, wishlist } = useWishlist();
 
-  const savedProducts = products.filter((product) =>
-    wishlist.includes(product.id)
-  );
+  const savedProducts = useMemo(() => {
+    const savedSet = new Set(wishlist);
+    return DEFAULT_PRODUCTS.filter((product) => savedSet.has(product.id));
+  }, [wishlist]);
 
   return (
     <div className="storefront-container storefront-section">

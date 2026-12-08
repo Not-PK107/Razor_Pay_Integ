@@ -1,11 +1,15 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Package, Search, X } from "lucide-react";
-import { useCart } from "@/components/cart/CartProvider";
-import { filterAndSortProducts } from "@/lib/catalog";
+import { usePreferences } from "@/components/cart/CartProvider";
+import {
+  DEFAULT_CATEGORIES,
+  DEFAULT_PRODUCTS,
+  filterAndSortProducts,
+} from "@/lib/catalog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -39,8 +43,7 @@ const PAGE_SIZE = 12;
 export function ProductsCatalogClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { products, categories, isHydrated, preferences, updatePreferences } =
-    useCart();
+  const { isHydrated, preferences, updatePreferences } = usePreferences();
 
   const queryText = (searchParams.get("q") || "").trim();
   const rawCategoryParam = (searchParams.get("category") || "")
@@ -70,11 +73,15 @@ export function ProductsCatalogClient() {
     }
   }, [isHydrated, sortParam, preferences.preferredSort, updatePreferences]);
 
-  const filteredProducts = filterAndSortProducts(products, {
-    query: queryText,
-    category: categoryParam,
-    sort: activeSortValue,
-  });
+  const filteredProducts = useMemo(
+    () =>
+      filterAndSortProducts(DEFAULT_PRODUCTS, {
+        query: queryText,
+        category: categoryParam,
+        sort: activeSortValue,
+      }),
+    [queryText, categoryParam, activeSortValue]
+  );
 
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / PAGE_SIZE));
   const safePage = Math.min(pageParam, totalPages);
@@ -110,7 +117,7 @@ export function ProductsCatalogClient() {
     router.push(buildHref({ nextQuery: nextQ, nextPage: 1 }));
   }
 
-  const activeCategoryObj = categories.find(
+  const activeCategoryObj = DEFAULT_CATEGORIES.find(
     (cat) => cat.handle.toLowerCase() === categoryParam
   );
 
@@ -146,7 +153,7 @@ export function ProductsCatalogClient() {
             >
               All
             </Link>
-            {categories.map((cat) => {
+            {DEFAULT_CATEGORIES.map((cat) => {
               const isSelected = categoryParam === cat.handle.toLowerCase();
               return (
                 <Link

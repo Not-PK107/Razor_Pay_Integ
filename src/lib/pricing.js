@@ -18,6 +18,8 @@ function buildVariantIndex(catalogProducts = DEFAULT_PRODUCTS) {
   return map;
 }
 
+const DEFAULT_VARIANT_INDEX = buildVariantIndex(DEFAULT_PRODUCTS);
+
 /**
  * Validate requested line items against the authoritative catalog and compute totals.
  * Never trusts prices or totals supplied by the client.
@@ -41,7 +43,10 @@ export function calculateAuthoritativeCart(
     };
   }
 
-  const variantIndex = buildVariantIndex(catalogProducts);
+  const variantIndex =
+    catalogProducts === DEFAULT_PRODUCTS
+      ? DEFAULT_VARIANT_INDEX
+      : buildVariantIndex(catalogProducts);
   const consolidated = new Map();
 
   for (const rawItem of requestedItems) {

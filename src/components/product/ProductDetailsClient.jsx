@@ -9,7 +9,7 @@ import {
   ShoppingBag,
   Truck,
 } from "lucide-react";
-import { useCart } from "@/components/cart/CartProvider";
+import { useCartActions } from "@/components/cart/CartProvider";
 import { ProductGallery } from "@/components/product/ProductGallery";
 import { WishlistButton } from "@/components/product/WishlistButton";
 import { Badge } from "@/components/ui/badge";
@@ -33,7 +33,7 @@ function findMatchingVariant(variants, selectedOptions) {
 }
 
 export function ProductDetailsClient({ product }) {
-  const { addItem } = useCart();
+  const { addItem } = useCartActions();
 
   const variants = useMemo(() => product.variants || [], [product.variants]);
   const options = useMemo(

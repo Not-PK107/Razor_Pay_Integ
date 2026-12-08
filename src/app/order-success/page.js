@@ -10,7 +10,7 @@ import {
   PackageCheck,
   ShieldCheck,
 } from "lucide-react";
-import { useCart } from "@/components/cart/CartProvider";
+import { useOrders } from "@/components/cart/CartProvider";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -29,7 +29,7 @@ import { formatMoney } from "@/lib/format";
 function OrderSuccessContent() {
   const searchParams = useSearchParams();
   const orderId = searchParams.get("orderId") || "";
-  const { isHydrated, orders, recordVerifiedOrder } = useCart();
+  const { isHydrated, orders, recordVerifiedOrder } = useOrders();
   const [serverOrder, setServerOrder] = useState(null);
   const [isFetchingServerOrder, setIsFetchingServerOrder] = useState(false);
 

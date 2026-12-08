@@ -4,7 +4,11 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Heart, Menu, Search, ShoppingBag } from "lucide-react";
-import { useCart } from "@/components/cart/CartProvider";
+import {
+  useCartActions,
+  useCartState,
+  useWishlist,
+} from "@/components/cart/CartProvider";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -29,7 +33,9 @@ import { cn } from "@/lib/utils";
 export function SiteHeader({ shopName = "Shop" }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { totalQuantity, wishlistCount, openCart } = useCart();
+  const { openCart } = useCartActions();
+  const { totalQuantity } = useCartState();
+  const { wishlistCount } = useWishlist();
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);

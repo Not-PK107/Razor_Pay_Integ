@@ -14,7 +14,10 @@ import {
   ShieldCheck,
   ShoppingBag,
 } from "lucide-react";
-import { useCart } from "@/components/cart/CartProvider";
+import {
+  useCartActions,
+  useCartState,
+} from "@/components/cart/CartProvider";
 import { SHOP_INFO } from "@/lib/catalog";
 import { formatMoney } from "@/lib/format";
 import {
@@ -132,12 +135,8 @@ function loadRazorpayScript() {
 
 export default function CheckoutPage() {
   const router = useRouter();
-  const {
-    isHydrated,
-    cart,
-    cartItems,
-    recordVerifiedOrder,
-  } = useCart();
+  const { isHydrated, cart, cartItems } = useCartState();
+  const { recordVerifiedOrder } = useCartActions();
 
   const [form, setForm] = useState({
     fullName: "",

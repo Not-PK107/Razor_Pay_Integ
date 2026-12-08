@@ -10,7 +10,11 @@ import {
   ShoppingBag,
   Trash2,
 } from "lucide-react";
-import { useCart } from "@/components/cart/CartProvider";
+import {
+  useCartActions,
+  useCartDrawer,
+  useCartState,
+} from "@/components/cart/CartProvider";
 import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -37,16 +41,9 @@ import { formatMoney } from "@/lib/format";
 import { FREE_SHIPPING_THRESHOLD, MAX_ITEM_QUANTITY } from "@/lib/pricing";
 
 export function CartDrawer() {
-  const {
-    cart,
-    totalQuantity,
-    isOpen,
-    setIsOpen,
-    error,
-    clearError,
-    updateQuantity,
-    removeItem,
-  } = useCart();
+  const { cart, totalQuantity } = useCartState();
+  const { isOpen, setIsOpen, error, clearError } = useCartDrawer();
+  const { updateQuantity, removeItem } = useCartActions();
 
   const lines = cart?.lines ?? [];
   const subtotal = cart?.cost?.subtotalAmount;

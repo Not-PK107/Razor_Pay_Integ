@@ -6,10 +6,10 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import {
-  DEFAULT_CATEGORIES,
   DEFAULT_PRODUCTS,
   STORE_CURRENCY,
   findVariantById,
@@ -26,7 +26,12 @@ import {
   writeStorage,
 } from "@/lib/storage";
 
-const CartContext = createContext(null);
+const CartStateContext = createContext(null);
+const CartDrawerContext = createContext(null);
+const CartActionsContext = createContext(null);
+const WishlistContext = createContext(null);
+const PreferencesContext = createContext(null);
+const OrdersContext = createContext(null);
 
 const VALID_SORT_VALUES = new Set([
   "CREATED_AT",
@@ -190,8 +195,21 @@ export function CartProvider({ children }) {
   const [isOpen, setIsOpen] = useState(false);
   const [error, setError] = useState(null);
 
+  const skipSyncWriteRef = useRef({
+    cart: false,
+    wishlist: false,
+    preferences: false,
+    orders: false,
+  });
+
   useEffect(() => {
     const syncFromStorage = () => {
+      skipSyncWriteRef.current = {
+        cart: true,
+        wishlist: true,
+        preferences: true,
+        orders: true,
+      };
       setCartItems(
         sanitizeStoredCartItems(
           readStorage(STORAGE_KEYS.CART, []),
@@ -226,26 +244,41 @@ export function CartProvider({ children }) {
 
   useEffect(() => {
     if (!isHydrated) return;
+    if (skipSyncWriteRef.current.cart) {
+      skipSyncWriteRef.current.cart = false;
+      return;
+    }
     writeStorage(STORAGE_KEYS.CART, cartItems);
   }, [isHydrated, cartItems]);
 
   useEffect(() => {
     if (!isHydrated) return;
+    if (skipSyncWriteRef.current.wishlist) {
+      skipSyncWriteRef.current.wishlist = false;
+      return;
+    }
     writeStorage(STORAGE_KEYS.WISHLIST, wishlist);
   }, [isHydrated, wishlist]);
 
   useEffect(() => {
     if (!isHydrated) return;
+    if (skipSyncWriteRef.current.preferences) {
+      skipSyncWriteRef.current.preferences = false;
+      return;
+    }
     writeStorage(STORAGE_KEYS.PREFERENCES, preferences);
   }, [isHydrated, preferences]);
 
   useEffect(() => {
     if (!isHydrated) return;
+    if (skipSyncWriteRef.current.orders) {
+      skipSyncWriteRef.current.orders = false;
+      return;
+    }
     writeStorage(STORAGE_KEYS.ORDERS, orders);
   }, [isHydrated, orders]);
 
   const openCart = useCallback(() => setIsOpen(true), []);
-  const closeCart = useCallback(() => setIsOpen(false), []);
   const clearError = useCallback(() => setError(null), []);
 
   const addItem = useCallback((variantId, quantity = 1) => {
@@ -330,9 +363,11 @@ export function CartProvider({ children }) {
     );
   }, []);
 
+  const wishlistSet = useMemo(() => new Set(wishlist), [wishlist]);
+
   const isWishlisted = useCallback(
-    (productId) => wishlist.includes(productId),
-    [wishlist]
+    (productId) => wishlistSet.has(productId),
+    [wishlistSet]
   );
 
   const updatePreferences = useCallback((partialPreferences) => {
@@ -377,67 +412,145 @@ export function CartProvider({ children }) {
   const totalQuantity = cart.totalQuantity;
   const wishlistCount = wishlist.length;
 
-  const contextValue = useMemo(
+  const actionsValue = useMemo(
     () => ({
-      isHydrated,
-      products: DEFAULT_PRODUCTS,
-      categories: DEFAULT_CATEGORIES,
-      cart,
-      cartItems,
-      totalQuantity,
-      isOpen,
-      setIsOpen,
       openCart,
-      closeCart,
-      error,
+      setIsOpen,
       clearError,
       addItem,
       updateQuantity,
       removeItem,
-      wishlist,
-      wishlistCount,
       toggleWishlist,
-      isWishlisted,
-      preferences,
       updatePreferences,
-      orders,
       recordVerifiedOrder,
     }),
     [
-      isHydrated,
-      cart,
-      cartItems,
-      totalQuantity,
-      isOpen,
       openCart,
-      closeCart,
-      error,
       clearError,
       addItem,
       updateQuantity,
       removeItem,
-      wishlist,
-      wishlistCount,
       toggleWishlist,
-      isWishlisted,
-      preferences,
       updatePreferences,
-      orders,
       recordVerifiedOrder,
     ]
   );
 
+  const cartStateValue = useMemo(
+    () => ({
+      isHydrated,
+      cart,
+      cartItems,
+      totalQuantity,
+    }),
+    [isHydrated, cart, cartItems, totalQuantity]
+  );
+
+  const drawerValue = useMemo(
+    () => ({
+      isOpen,
+      setIsOpen,
+      openCart,
+      error,
+      clearError,
+    }),
+    [isOpen, openCart, error, clearError]
+  );
+
+  const wishlistValue = useMemo(
+    () => ({
+      isHydrated,
+      wishlist,
+      wishlistCount,
+      toggleWishlist,
+      isWishlisted,
+    }),
+    [isHydrated, wishlist, wishlistCount, toggleWishlist, isWishlisted]
+  );
+
+  const preferencesValue = useMemo(
+    () => ({
+      isHydrated,
+      preferences,
+      updatePreferences,
+    }),
+    [isHydrated, preferences, updatePreferences]
+  );
+
+  const ordersValue = useMemo(
+    () => ({
+      isHydrated,
+      orders,
+      recordVerifiedOrder,
+    }),
+    [isHydrated, orders, recordVerifiedOrder]
+  );
+
   return (
-    <CartContext.Provider value={contextValue}>
-      {children}
-    </CartContext.Provider>
+    <CartActionsContext.Provider value={actionsValue}>
+      <CartStateContext.Provider value={cartStateValue}>
+        <CartDrawerContext.Provider value={drawerValue}>
+          <WishlistContext.Provider value={wishlistValue}>
+            <PreferencesContext.Provider value={preferencesValue}>
+              <OrdersContext.Provider value={ordersValue}>
+                {children}
+              </OrdersContext.Provider>
+            </PreferencesContext.Provider>
+          </WishlistContext.Provider>
+        </CartDrawerContext.Provider>
+      </CartStateContext.Provider>
+    </CartActionsContext.Provider>
   );
 }
 
-export function useCart() {
-  const ctx = useContext(CartContext);
+function requireContext(ctx, hookName) {
   if (!ctx) {
-    throw new Error("useCart must be used within a CartProvider.");
+    throw new Error(`${hookName} must be used within a CartProvider.`);
   }
   return ctx;
+}
+
+export function useCartActions() {
+  return requireContext(useContext(CartActionsContext), "useCartActions");
+}
+
+export function useCartState() {
+  return requireContext(useContext(CartStateContext), "useCartState");
+}
+
+export function useCartDrawer() {
+  return requireContext(useContext(CartDrawerContext), "useCartDrawer");
+}
+
+export function useWishlist() {
+  return requireContext(useContext(WishlistContext), "useWishlist");
+}
+
+export function usePreferences() {
+  return requireContext(useContext(PreferencesContext), "usePreferences");
+}
+
+export function useOrders() {
+  return requireContext(useContext(OrdersContext), "useOrders");
+}
+
+export function useCart() {
+  const state = requireContext(useContext(CartStateContext), "useCart");
+  const drawer = requireContext(useContext(CartDrawerContext), "useCart");
+  const actions = requireContext(useContext(CartActionsContext), "useCart");
+  const wishlist = requireContext(useContext(WishlistContext), "useCart");
+  const preferences = requireContext(useContext(PreferencesContext), "useCart");
+  const orders = requireContext(useContext(OrdersContext), "useCart");
+
+  return useMemo(
+    () => ({
+      ...state,
+      ...drawer,
+      ...actions,
+      ...wishlist,
+      ...preferences,
+      ...orders,
+    }),
+    [state, drawer, actions, wishlist, preferences, orders]
+  );
 }

@@ -12,7 +12,7 @@ const IN_FLIGHT_LOCK_TTL_MS = 120 * 1000; // 2 minutes
 const PENDING_ORDER_TTL_SEC = 24 * 60 * 60; // 24 hours
 const PROCESSED_RECORD_TTL_SEC = 90 * 24 * 60 * 60; // 90 days
 
-export function getProcessedStore() {
+function getProcessedStore() {
   const existing = globalThis[PROCESSED_STORE_KEY];
   if (
     !existing ||
@@ -22,7 +22,8 @@ export function getProcessedStore() {
     !(existing.inFlightPayments instanceof Set) ||
     !(existing.pendingOrders instanceof Map) ||
     !(existing.verifiedOrders instanceof Map) ||
-    !(existing.orderByRazorpayId instanceof Map)
+    !(existing.orderByRazorpayId instanceof Map) ||
+    !(existing.orderByNumber instanceof Map)
   ) {
     globalThis[PROCESSED_STORE_KEY] = {
       paymentIds: new Map(),
@@ -32,6 +33,7 @@ export function getProcessedStore() {
       pendingOrders: new Map(),
       verifiedOrders: new Map(),
       orderByRazorpayId: new Map(),
+      orderByNumber: new Map(),
       hydratedFromDisk: false,
       diskMtimeMs: 0,
       fileQueue: Promise.resolve(),
@@ -41,7 +43,7 @@ export function getProcessedStore() {
   return globalThis[PROCESSED_STORE_KEY];
 }
 
-export function setBoundedEntry(
+function setBoundedEntry(
   map,
   key,
   value,
@@ -161,17 +163,13 @@ function getDefaultStoreFilePath() {
 }
 
 function serializeStoreSnapshot(store) {
-  return JSON.stringify(
-    {
-      version: 1,
-      paymentIds: Array.from(store.paymentIds.entries()),
-      orderIds: Array.from(store.orderIds.entries()),
-      pendingOrders: Array.from(store.pendingOrders.entries()),
-      verifiedOrders: Array.from(store.verifiedOrders.entries()),
-    },
-    null,
-    2
-  );
+  return JSON.stringify({
+    version: 1,
+    paymentIds: Array.from(store.paymentIds.entries()),
+    orderIds: Array.from(store.orderIds.entries()),
+    pendingOrders: Array.from(store.pendingOrders.entries()),
+    verifiedOrders: Array.from(store.verifiedOrders.entries()),
+  });
 }
 
 function applyDiskSnapshot(store, parsed) {
@@ -182,6 +180,7 @@ function applyDiskSnapshot(store, parsed) {
   store.pendingOrders.clear();
   store.verifiedOrders.clear();
   store.orderByRazorpayId.clear();
+  store.orderByNumber.clear();
 
   if (Array.isArray(parsed.paymentIds)) {
     for (const [key, val] of parsed.paymentIds) {
@@ -216,6 +215,14 @@ function applyDiskSnapshot(store, parsed) {
             MAX_STORED_ORDERS
           );
         }
+        if (val.orderNumber) {
+          setBoundedEntry(
+            store.orderByNumber,
+            val.orderNumber,
+            val.id,
+            MAX_STORED_ORDERS
+          );
+        }
       }
     }
   }
@@ -224,10 +231,6 @@ function applyDiskSnapshot(store, parsed) {
 function hydrateFileStoreSync(store) {
   const filePath = getDefaultStoreFilePath();
   try {
-    if (!fs.existsSync(filePath)) {
-      store.hydratedFromDisk = true;
-      return;
-    }
     const stat = fs.statSync(filePath);
     if (store.hydratedFromDisk && stat.mtimeMs === store.diskMtimeMs) {
       return;
@@ -343,23 +346,37 @@ export async function acquireDurablePaymentLock({ orderId, paymentId }) {
     const orderLockKey = orderId ? `lock:order:${orderId}` : null;
     const paymentLockKey = paymentId ? `lock:payment:${paymentId}` : null;
 
+    const lockKeys = [];
+    const lockCmds = [];
     if (orderLockKey) {
-      const [lockedOrder] = await runRedisPipeline([
-        ["SET", orderLockKey, "1", "PX", String(IN_FLIGHT_LOCK_TTL_MS), "NX"],
+      lockKeys.push(orderLockKey);
+      lockCmds.push([
+        "SET",
+        orderLockKey,
+        "1",
+        "PX",
+        String(IN_FLIGHT_LOCK_TTL_MS),
+        "NX",
       ]);
-      if (lockedOrder !== "OK") {
-        releaseInMemoryLock(store, { orderId, paymentId });
-        return { ok: false, reason: "in_flight" };
-      }
+    }
+    if (paymentLockKey) {
+      lockKeys.push(paymentLockKey);
+      lockCmds.push([
+        "SET",
+        paymentLockKey,
+        "1",
+        "PX",
+        String(IN_FLIGHT_LOCK_TTL_MS),
+        "NX",
+      ]);
     }
 
-    if (paymentLockKey) {
-      const [lockedPayment] = await runRedisPipeline([
-        ["SET", paymentLockKey, "1", "PX", String(IN_FLIGHT_LOCK_TTL_MS), "NX"],
-      ]);
-      if (lockedPayment !== "OK") {
-        if (orderLockKey) {
-          await runRedisPipeline([["DEL", orderLockKey]]).catch(() => {});
+    if (lockCmds.length > 0) {
+      const lockResults = await runRedisPipeline(lockCmds);
+      if (lockResults.some((res) => res !== "OK")) {
+        const acquiredKeys = lockKeys.filter((_, idx) => lockResults[idx] === "OK");
+        if (acquiredKeys.length > 0) {
+          await runRedisPipeline([["DEL", ...acquiredKeys]]).catch(() => {});
         }
         releaseInMemoryLock(store, { orderId, paymentId });
         return { ok: false, reason: "in_flight" };
@@ -440,6 +457,14 @@ export async function markDurablePaymentProcessed({
           MAX_STORED_ORDERS
         );
         targetStore.pendingOrders.delete(order.razorpayOrderId);
+      }
+      if (order.orderNumber) {
+        setBoundedEntry(
+          targetStore.orderByNumber,
+          order.orderNumber,
+          order.id,
+          MAX_STORED_ORDERS
+        );
       }
     }
   };
@@ -589,17 +614,11 @@ export async function getVerifiedOrder(orderIdentifier) {
   if (store.verifiedOrders.has(orderIdentifier)) {
     return store.verifiedOrders.get(orderIdentifier);
   }
-  const mappedId = store.orderByRazorpayId.get(orderIdentifier);
+  const mappedId =
+    store.orderByRazorpayId.get(orderIdentifier) ||
+    store.orderByNumber.get(orderIdentifier);
   if (mappedId && store.verifiedOrders.has(mappedId)) {
     return store.verifiedOrders.get(mappedId);
-  }
-  for (const order of store.verifiedOrders.values()) {
-    if (
-      order.razorpayOrderId === orderIdentifier ||
-      order.orderNumber === orderIdentifier
-    ) {
-      return order;
-    }
   }
   return null;
 }

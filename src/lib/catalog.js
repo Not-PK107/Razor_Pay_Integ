@@ -723,27 +723,25 @@ export function filterAndSortProducts(
     });
   }
 
-  list.sort((a, b) => {
-    const priceA = Number(a.priceRange?.minVariantPrice?.amount || 0);
-    const priceB = Number(b.priceRange?.minVariantPrice?.amount || 0);
-
-    switch (sort) {
-      case "BEST_SELLING":
-        return (b.bestsellerScore || 0) - (a.bestsellerScore || 0);
-      case "PRICE_ASC":
-        return priceA - priceB;
-      case "PRICE_DESC":
-        return priceB - priceA;
-      case "TITLE":
-        return a.title.localeCompare(b.title);
-      case "CREATED_AT":
-      default:
-        return (
-          new Date(b.createdAt || 0).getTime() -
-          new Date(a.createdAt || 0).getTime()
-        );
-    }
-  });
+  if (sort === "PRICE_ASC" || sort === "PRICE_DESC") {
+    const priceById = new Map(
+      list.map((p) => [p, Number(p.priceRange?.minVariantPrice?.amount || 0)])
+    );
+    list.sort((a, b) =>
+      sort === "PRICE_ASC"
+        ? priceById.get(a) - priceById.get(b)
+        : priceById.get(b) - priceById.get(a)
+    );
+  } else if (sort === "BEST_SELLING") {
+    list.sort((a, b) => (b.bestsellerScore || 0) - (a.bestsellerScore || 0));
+  } else if (sort === "TITLE") {
+    list.sort((a, b) => a.title.localeCompare(b.title));
+  } else {
+    const timeByProduct = new Map(
+      list.map((p) => [p, new Date(p.createdAt || 0).getTime()])
+    );
+    list.sort((a, b) => timeByProduct.get(b) - timeByProduct.get(a));
+  }
 
   return list;
 }
@@ -777,11 +775,21 @@ export function getRecommendationsForProduct(
   return scored.slice(0, limit).map((entry) => entry.product);
 }
 
+const DEFAULT_VARIANT_MAP = new Map();
+for (const product of DEFAULT_PRODUCTS) {
+  for (const variant of product.variants || []) {
+    DEFAULT_VARIANT_MAP.set(variant.id, { product, variant });
+  }
+}
+
 export function findVariantById(
   variantId,
   products = DEFAULT_PRODUCTS
 ) {
   if (!variantId) return null;
+  if (products === DEFAULT_PRODUCTS) {
+    return DEFAULT_VARIANT_MAP.get(variantId) || null;
+  }
   for (const product of products) {
     const variant = (product.variants || []).find((v) => v.id === variantId);
     if (variant) {

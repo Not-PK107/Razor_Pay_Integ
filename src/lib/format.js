@@ -1,3 +1,19 @@
+const formatterCache = new Map();
+
+function getCurrencyFormatter(locale, currencyCode, maximumFractionDigits) {
+  const key = `${locale}:${currencyCode}:${maximumFractionDigits}`;
+  let formatter = formatterCache.get(key);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(locale, {
+      style: "currency",
+      currency: currencyCode,
+      maximumFractionDigits,
+    });
+    formatterCache.set(key, formatter);
+  }
+  return formatter;
+}
+
 /**
  * Format a Money object ({ amount, currencyCode }) into a localized currency string.
  */
@@ -13,13 +29,14 @@ export function formatMoney(money) {
 
   const currencyCode = money.currencyCode || "INR";
   const locale = currencyCode === "INR" ? "en-IN" : "en-US";
+  const maximumFractionDigits = Number.isInteger(numericAmount) ? 0 : 2;
 
   try {
-    return new Intl.NumberFormat(locale, {
-      style: "currency",
-      currency: currencyCode,
-      maximumFractionDigits: Number.isInteger(numericAmount) ? 0 : 2,
-    }).format(numericAmount);
+    return getCurrencyFormatter(
+      locale,
+      currencyCode,
+      maximumFractionDigits
+    ).format(numericAmount);
   } catch {
     return `${currencyCode} ${numericAmount.toFixed(2)}`.trim();
   }
