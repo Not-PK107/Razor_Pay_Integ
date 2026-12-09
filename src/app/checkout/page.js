@@ -51,6 +51,8 @@ let razorpayScriptPromise = null;
 
 const TRANSIENT_GATEWAY_STATUSES = new Set([502, 503, 504]);
 const PAYMENT_RETRY_DELAYS_MS = [800, 1600];
+const PAYMENT_API_TIMEOUT_MS = 15000;
+const PENDING_VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000;
 
 function waitMs(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -64,14 +66,21 @@ async function postPaymentJson(path, payload) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
+        signal:
+          typeof AbortSignal !== "undefined" &&
+          typeof AbortSignal.timeout === "function"
+            ? AbortSignal.timeout(PAYMENT_API_TIMEOUT_MS)
+            : undefined,
       });
-    } catch {
+    } catch (fetchError) {
       if (attempt < PAYMENT_RETRY_DELAYS_MS.length) {
         await waitMs(PAYMENT_RETRY_DELAYS_MS[attempt]);
         continue;
       }
       throw new Error(
-        `Unable to reach payment API (${path}). Please check your connection and try again.`
+        fetchError?.name === "TimeoutError"
+          ? `Payment request (${path}) timed out. Please try again.`
+          : `Unable to reach payment API (${path}). Please check your connection and try again.`
       );
     }
 
@@ -89,7 +98,14 @@ async function postPaymentJson(path, payload) {
       );
     }
 
-    const data = await response.json();
+    let data;
+    try {
+      data = await response.json();
+    } catch {
+      throw new Error(
+        `Payment endpoint (${path}) returned invalid JSON (HTTP ${response.status}).`
+      );
+    }
     return { response, data };
   }
 }
@@ -155,6 +171,7 @@ export default function CheckoutPage() {
   const [pendingVerification, setPendingVerification] = useState(null);
 
   const paymentLockRef = useRef(false);
+  const paymentCapturedRef = useRef(false);
 
   useEffect(() => {
     if (!isHydrated) return;
@@ -169,6 +186,16 @@ export default function CheckoutPage() {
       Array.isArray(saved.items) &&
       saved.customer
     ) {
+      const isExpired =
+        typeof saved.savedAt === "number" &&
+        Date.now() - saved.savedAt > PENDING_VERIFICATION_TTL_MS;
+      if (isExpired) {
+        removeStorage(STORAGE_KEYS.PENDING_VERIFICATION);
+        setError(
+          "An older unverified payment session expired after 24 hours and was cleared."
+        );
+        return;
+      }
       setPendingVerification(saved);
       setForm((prev) => ({ ...prev, ...saved.customer }));
       setError(
@@ -178,8 +205,9 @@ export default function CheckoutPage() {
   }, [isHydrated]);
 
   function savePendingVerification(payload) {
-    setPendingVerification(payload);
-    writeStorage(STORAGE_KEYS.PENDING_VERIFICATION, payload);
+    const record = { ...payload, savedAt: Date.now() };
+    setPendingVerification(record);
+    writeStorage(STORAGE_KEYS.PENDING_VERIFICATION, record);
   }
 
   function clearPendingVerification() {
@@ -194,8 +222,9 @@ export default function CheckoutPage() {
     setStatusMessage("Verifying payment signature with server...");
 
     try {
+      const { savedAt: _savedAt, ...apiPayload } = verificationPayload;
       const { response: verifyResponse, data: verifyData } =
-        await postPaymentJson("/api/razorpay/verify-payment", verificationPayload);
+        await postPaymentJson("/api/razorpay/verify-payment", apiPayload);
 
       const resolvedOrder =
         verifyData?.order && (verifyResponse.ok || verifyData?.duplicate)
@@ -333,6 +362,7 @@ export default function CheckoutPage() {
 
       setStatusMessage("Opening Razorpay payment window...");
       let lastFailureMessage = null;
+      paymentCapturedRef.current = false;
 
       const rzp = new window.Razorpay({
         key: createData.keyId,
@@ -355,6 +385,7 @@ export default function CheckoutPage() {
         },
         modal: {
           ondismiss: () => {
+            if (paymentCapturedRef.current) return;
             paymentLockRef.current = false;
             setIsSubmitting(false);
             setStatusMessage(null);
@@ -365,6 +396,7 @@ export default function CheckoutPage() {
           },
         },
         handler: async (razorpayResponse) => {
+          paymentCapturedRef.current = true;
           lastFailureMessage = null;
           const verificationPayload = {
             razorpay_order_id: razorpayResponse?.razorpay_order_id,

@@ -24,7 +24,17 @@ import {
 } from "@/components/ui/empty";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
+import { STORE_CURRENCY } from "@/lib/catalog";
 import { formatMoney } from "@/lib/format";
+
+function OrderSuccessSkeleton() {
+  return (
+    <div className="storefront-container storefront-section max-w-3xl space-y-6">
+      <Skeleton className="h-28 w-full rounded-4xl" />
+      <Skeleton className="h-72 w-full rounded-4xl" />
+    </div>
+  );
+}
 
 function OrderSuccessContent() {
   const searchParams = useSearchParams();
@@ -44,15 +54,16 @@ function OrderSuccessContent() {
 
   useEffect(() => {
     if (!isHydrated || !orderId || localOrder) return;
-    let cancelled = false;
+    const controller = new AbortController();
     setIsFetchingServerOrder(true);
 
     fetch(`/api/razorpay/order-status?orderId=${encodeURIComponent(orderId)}`, {
       credentials: "same-origin",
+      signal: controller.signal,
     })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         if (data?.ok && data.order) {
           setServerOrder(data.order);
           recordVerifiedOrder(data.order, { clearCart: false });
@@ -60,25 +71,20 @@ function OrderSuccessContent() {
       })
       .catch(() => {})
       .finally(() => {
-        if (!cancelled) {
+        if (!controller.signal.aborted) {
           setIsFetchingServerOrder(false);
         }
       });
 
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [isHydrated, orderId, localOrder, recordVerifiedOrder]);
 
   const order = localOrder || serverOrder;
 
   if (!isHydrated || (isFetchingServerOrder && !order)) {
-    return (
-      <div className="storefront-container storefront-section max-w-3xl space-y-6">
-        <Skeleton className="h-28 w-full rounded-4xl" />
-        <Skeleton className="h-72 w-full rounded-4xl" />
-      </div>
-    );
+    return <OrderSuccessSkeleton />;
   }
 
   if (!order) {
@@ -111,7 +117,7 @@ function OrderSuccessContent() {
     );
   }
 
-  const currency = order.currencyCode || "INR";
+  const currency = order.currencyCode || STORE_CURRENCY;
 
   return (
     <div className="storefront-container storefront-section max-w-3xl space-y-8">
@@ -276,14 +282,7 @@ function OrderSuccessContent() {
 
 export default function OrderSuccessPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="storefront-container storefront-section max-w-3xl space-y-6">
-          <Skeleton className="h-28 w-full rounded-4xl" />
-          <Skeleton className="h-72 w-full rounded-4xl" />
-        </div>
-      }
-    >
+    <Suspense fallback={<OrderSuccessSkeleton />}>
       <OrderSuccessContent />
     </Suspense>
   );

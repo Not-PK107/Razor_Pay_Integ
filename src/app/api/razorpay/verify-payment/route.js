@@ -5,20 +5,70 @@ import {
   markDurablePaymentProcessed,
   releaseDurablePaymentLock,
 } from "@/lib/order-store";
-import { calculateAuthoritativeCart } from "@/lib/pricing";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import {
   attachReceiptCookie,
   buildVerifiedOrder,
   createRazorpayClient,
   handleRazorpayRouteError,
   parseJsonObjectBody,
+  validateCheckoutOrderPayload,
   verifyOrderIntegrityToken,
   verifyRazorpaySignature,
 } from "@/lib/razorpay";
-import { validateCustomerPayload } from "@/lib/validation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const backfillPromises = new Map();
+
+async function backfillDuplicateOrder({
+  razorpayOrderId,
+  razorpayPaymentId,
+  cartCalc,
+  customer,
+}) {
+  const existingPromise = backfillPromises.get(razorpayOrderId);
+  if (existingPromise) {
+    return existingPromise;
+  }
+
+  const promise = (async () => {
+    const existing = await getVerifiedOrder(razorpayOrderId);
+    if (existing) return existing;
+
+    const { client } = createRazorpayClient();
+    const fetched = await client.payments.fetch(razorpayPaymentId);
+    if (
+      !isPaymentMatchingOrder(fetched, {
+        razorpayOrderId,
+        cartCalc,
+        status: "captured",
+      })
+    ) {
+      return null;
+    }
+
+    const order = createCheckoutVerifiedOrder({
+      razorpayOrderId,
+      razorpayPaymentId,
+      payment: fetched,
+      cartCalc,
+      customer,
+    });
+    await markDurablePaymentProcessed({
+      orderId: razorpayOrderId,
+      paymentId: razorpayPaymentId,
+      order,
+    });
+    return order;
+  })().finally(() => {
+    backfillPromises.delete(razorpayOrderId);
+  });
+
+  backfillPromises.set(razorpayOrderId, promise);
+  return promise;
+}
 
 function isPaymentMatchingOrder(payment, { razorpayOrderId, cartCalc, status }) {
   return Boolean(
@@ -58,6 +108,13 @@ export async function POST(request) {
   let lockTarget = null;
 
   try {
+    const rateCheck = enforceRateLimit(request, {
+      keyPrefix: "verify-payment",
+      limit: 30,
+      windowMs: 60 * 1000,
+    });
+    if (!rateCheck.ok) return rateCheck.response;
+
     const parsed = await parseJsonObjectBody(request);
     if (!parsed.ok) return parsed.response;
     const body = parsed.body;
@@ -100,27 +157,15 @@ export async function POST(request) {
       );
     }
 
-    const customerCheck = validateCustomerPayload(body.customer);
-    if (!customerCheck.ok) {
-      return NextResponse.json(
-        { ok: false, error: customerCheck.error },
-        { status: 400 }
-      );
-    }
-
-    const cartCalc = calculateAuthoritativeCart(body.items);
-    if (!cartCalc.ok) {
-      return NextResponse.json(
-        { ok: false, error: cartCalc.error },
-        { status: 400 }
-      );
-    }
+    const validated = validateCheckoutOrderPayload(body);
+    if (!validated.ok) return validated.response;
+    const { customer, cartCalc } = validated;
 
     const tokenValid = verifyOrderIntegrityToken(orderToken, {
       razorpayOrderId,
       amountInPaise: cartCalc.amountInPaise,
       items: cartCalc.items,
-      customer: customerCheck.customer,
+      customer,
     });
 
     if (!tokenValid) {
@@ -145,28 +190,12 @@ export async function POST(request) {
           : null;
 
       if (lock.reason === "duplicate" && !existingOrder) {
-        const { client } = createRazorpayClient();
-        const fetched = await client.payments.fetch(razorpayPaymentId);
-        if (
-          isPaymentMatchingOrder(fetched, {
-            razorpayOrderId,
-            cartCalc,
-            status: "captured",
-          })
-        ) {
-          existingOrder = createCheckoutVerifiedOrder({
-            razorpayOrderId,
-            razorpayPaymentId,
-            payment: fetched,
-            cartCalc,
-            customer: customerCheck.customer,
-          });
-          await markDurablePaymentProcessed({
-            orderId: razorpayOrderId,
-            paymentId: razorpayPaymentId,
-            order: existingOrder,
-          });
-        }
+        existingOrder = await backfillDuplicateOrder({
+          razorpayOrderId,
+          razorpayPaymentId,
+          cartCalc,
+          customer,
+        });
       }
 
       const dupResponse = NextResponse.json(
@@ -228,7 +257,7 @@ export async function POST(request) {
       razorpayPaymentId,
       payment,
       cartCalc,
-      customer: customerCheck.customer,
+      customer,
     });
 
     await markDurablePaymentProcessed({

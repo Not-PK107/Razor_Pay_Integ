@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Heart, Menu, Search, ShoppingBag } from "lucide-react";
@@ -39,7 +39,13 @@ export function SiteHeader({ shopName = "Shop" }) {
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
+  const searchInputRef = useRef(null);
+
+  useEffect(() => {
+    if (searchOpen) {
+      searchInputRef.current?.focus();
+    }
+  }, [searchOpen]);
 
   const navLinks = [
     { href: "/", label: "Home" },
@@ -48,7 +54,8 @@ export function SiteHeader({ shopName = "Shop" }) {
 
   function handleSearchSubmit(event) {
     event.preventDefault();
-    const trimmed = searchQuery.trim();
+    const formData = new FormData(event.currentTarget);
+    const trimmed = String(formData.get("q") || "").trim();
     setSearchOpen(false);
     setMobileOpen(false);
     if (trimmed) {
@@ -87,10 +94,9 @@ export function SiteHeader({ shopName = "Shop" }) {
                   <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     type="search"
+                    name="q"
                     aria-label="Search products"
                     placeholder="Search products..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
                     className="border-border bg-background pr-3 pl-9"
                   />
                 </form>
@@ -230,12 +236,11 @@ export function SiteHeader({ shopName = "Shop" }) {
               </DialogHeader>
               <form onSubmit={handleSearchSubmit} className="flex gap-2">
                 <Input
+                  ref={searchInputRef}
                   type="search"
-                  autoFocus
+                  name="q"
                   aria-label="Search products"
                   placeholder="Search products..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
                   className="border-border bg-background px-3"
                 />
                 <Button type="submit">Search</Button>

@@ -10,17 +10,22 @@ import {
   buildVerifiedOrder,
   createRazorpayClient,
   handleRazorpayRouteError,
+  readBoundedTextBody,
   verifyRazorpayWebhookSignature,
 } from "@/lib/razorpay";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const MAX_WEBHOOK_BODY_BYTES = 256 * 1024;
+
 export async function POST(request) {
   let lockTarget = null;
 
   try {
-    const rawBody = await request.text();
+    const rawResult = await readBoundedTextBody(request, MAX_WEBHOOK_BODY_BYTES);
+    if (!rawResult.ok) return rawResult.response;
+    const rawBody = rawResult.rawBody;
     const signature = request.headers.get("x-razorpay-signature") || "";
 
     if (!signature.trim()) {

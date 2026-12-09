@@ -863,5 +863,88 @@ test("POST /api/razorpay/webhook verifies webhook signature, reconciles pending 
     delete process.env.RAZORPAY_WEBHOOK_SECRET;
     const unconfiguredWh = await webhookPOST(makeWebhookRequest(capturedPayload, "dummy_sig"));
     assert.equal(unconfiguredWh.status, 503);
+
+    // Oversized webhook payload returns 413
+    const hugeWebhookReq = new Request("http://localhost:3000/api/razorpay/webhook", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-razorpay-signature": "dummy_sig",
+      },
+      body: "x".repeat(260 * 1024),
+    });
+    assert.equal((await webhookPOST(hugeWebhookReq)).status, 413);
+  });
+});
+
+test("POST /api/razorpay/verify-payment deduplicates concurrent duplicate backfill requests", async () => {
+  await withTestEnv(async () => {
+    let backfillFetchCount = 0;
+    let releaseBackfillGate;
+    const backfillGate = new Promise((resolve) => {
+      releaseBackfillGate = resolve;
+    });
+
+    globalThis.__mockRazorpayFactory = () => ({
+      orders: {
+        async create(payload) {
+          return {
+            id: "order_backfill_race",
+            amount: payload.amount,
+            currency: payload.currency,
+            receipt: payload.receipt,
+          };
+        },
+      },
+      payments: {
+        async fetch(paymentId) {
+          backfillFetchCount += 1;
+          await backfillGate;
+          return {
+            id: paymentId,
+            order_id: "order_backfill_race",
+            amount: 439800,
+            currency: "INR",
+            status: "captured",
+            method: "upi",
+          };
+        },
+      },
+    });
+
+    const createRes = await createOrderPOST(
+      jsonRequest({ customer: VALID_CUSTOMER, items: VALID_ITEMS })
+    );
+    const { razorpayOrderId, orderToken } = await createRes.json();
+    // Simulate webhook having marked order processed without saving a verifiedOrder record
+    globalThis.__shopVerifiedRazorpayStore.orderIds.set(razorpayOrderId, Date.now());
+    globalThis.__shopVerifiedRazorpayStore.paymentIds.set("pay_backfill_race", Date.now());
+
+    const payload = {
+      razorpay_order_id: razorpayOrderId,
+      razorpay_payment_id: "pay_backfill_race",
+      razorpay_signature: signRazorpay(
+        razorpayOrderId,
+        "pay_backfill_race",
+        process.env.RAZORPAY_KEY_SECRET
+      ),
+      orderToken,
+      items: VALID_ITEMS,
+      customer: VALID_CUSTOMER,
+    };
+
+    const req1 = verifyPaymentPOST(jsonRequest(payload));
+    const req2 = verifyPaymentPOST(jsonRequest(payload));
+    await Promise.resolve();
+    releaseBackfillGate();
+
+    const [res1, res2] = await Promise.all([req1, req2]);
+    assert.equal(res1.status, 409);
+    assert.equal(res2.status, 409);
+    assert.equal(backfillFetchCount, 1);
+    const data1 = await res1.json();
+    const data2 = await res2.json();
+    assert.equal(data1.order.id, `ord_${razorpayOrderId}`);
+    assert.equal(data2.order.id, `ord_${razorpayOrderId}`);
   });
 });

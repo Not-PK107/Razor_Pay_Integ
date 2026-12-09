@@ -2,6 +2,8 @@ import "server-only";
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import Razorpay from "razorpay";
+import { calculateAuthoritativeCart } from "@/lib/pricing";
+import { validateCustomerPayload } from "@/lib/validation";
 
 const ORDER_TOKEN_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const RECEIPT_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
@@ -266,14 +268,40 @@ export function hasValidReceiptCookieAccess(cookieValue, targetIdentifier) {
   );
 }
 
+function isLocalHostHeader(host) {
+  const hostname = String(host || "")
+    .trim()
+    .toLowerCase()
+    .replace(/:\d+$/, "");
+  return (
+    hostname === "localhost" ||
+    hostname === "127.0.0.1" ||
+    hostname === "[::1]"
+  );
+}
+
 function isHttpsRequest(request) {
   try {
-    const forwardedProto = request?.headers?.get?.("x-forwarded-proto") || "";
-    if (forwardedProto.split(",")[0].trim().toLowerCase() === "https") {
+    const forwardedProto = (
+      request?.headers?.get?.("x-forwarded-proto") || ""
+    )
+      .split(",")[0]
+      .trim()
+      .toLowerCase();
+    if (forwardedProto === "https") {
       return true;
+    }
+    if (forwardedProto === "http") {
+      return false;
     }
     if (request?.url && new URL(request.url).protocol === "https:") {
       return true;
+    }
+    if (process.env.NODE_ENV === "production") {
+      const host = request?.headers?.get?.("host") || "";
+      if (host && !isLocalHostHeader(host)) {
+        return true;
+      }
     }
   } catch {
     // Ignore malformed URLs in tests
@@ -339,13 +367,68 @@ export function buildVerifiedOrder({
   };
 }
 
+const DEFAULT_MAX_JSON_BYTES = 64 * 1024;
+
 /**
- * Parse and validate a JSON plain-object request body, returning a 400 NextResponse on failure.
+ * Read a request body as UTF-8 text while enforcing a maximum byte limit.
  */
-export async function parseJsonObjectBody(request) {
+export async function readBoundedTextBody(
+  request,
+  maxBytes = DEFAULT_MAX_JSON_BYTES
+) {
+  const contentLengthHeader = request?.headers?.get?.("content-length");
+  if (contentLengthHeader) {
+    const declaredLength = Number(contentLengthHeader);
+    if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+      return {
+        ok: false,
+        response: NextResponse.json(
+          { ok: false, error: "Request payload is too large." },
+          { status: 413 }
+        ),
+      };
+    }
+  }
+
+  let rawBody;
+  try {
+    rawBody = await request.text();
+  } catch {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { ok: false, error: "Unable to read request payload." },
+        { status: 400 }
+      ),
+    };
+  }
+
+  if (Buffer.byteLength(rawBody, "utf8") > maxBytes) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { ok: false, error: "Request payload is too large." },
+        { status: 413 }
+      ),
+    };
+  }
+
+  return { ok: true, rawBody };
+}
+
+/**
+ * Parse and validate a bounded JSON plain-object request body, returning an error NextResponse on failure.
+ */
+export async function parseJsonObjectBody(
+  request,
+  { maxBytes = DEFAULT_MAX_JSON_BYTES } = {}
+) {
+  const rawResult = await readBoundedTextBody(request, maxBytes);
+  if (!rawResult.ok) return rawResult;
+
   let body;
   try {
-    body = await request.json();
+    body = JSON.parse(rawResult.rawBody);
   } catch {
     return {
       ok: false,
@@ -367,6 +450,39 @@ export async function parseJsonObjectBody(request) {
   }
 
   return { ok: true, body };
+}
+
+/**
+ * Validate customer shipping payload and calculate authoritative cart totals for checkout routes.
+ */
+export function validateCheckoutOrderPayload(body) {
+  const customerCheck = validateCustomerPayload(body?.customer);
+  if (!customerCheck.ok) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { ok: false, error: customerCheck.error },
+        { status: 400 }
+      ),
+    };
+  }
+
+  const cartCalc = calculateAuthoritativeCart(body?.items);
+  if (!cartCalc.ok) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { ok: false, error: cartCalc.error },
+        { status: 400 }
+      ),
+    };
+  }
+
+  return {
+    ok: true,
+    customer: customerCheck.customer,
+    cartCalc,
+  };
 }
 
 /**

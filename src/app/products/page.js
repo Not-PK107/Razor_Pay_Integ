@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { ProductGridSkeleton } from "@/components/product/ProductGridSkeleton";
 import { ProductsCatalogClient } from "@/components/product/ProductsCatalogClient";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -18,15 +19,7 @@ function ProductsFallback() {
         </div>
       </section>
       <section className="storefront-container storefront-section">
-        <div className="grid grid-cols-2 gap-6 md:grid-cols-4">
-          {Array.from({ length: 8 }).map((_, idx) => (
-            <div key={idx} className="space-y-3">
-              <Skeleton className="aspect-[4/5] w-full" />
-              <Skeleton className="h-4 w-3/4" />
-              <Skeleton className="h-4 w-1/3" />
-            </div>
-          ))}
-        </div>
+        <ProductGridSkeleton count={8} />
       </section>
     </div>
   );

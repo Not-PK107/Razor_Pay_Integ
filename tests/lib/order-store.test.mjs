@@ -9,6 +9,7 @@ import {
   getStoreBackendName,
   getVerifiedOrder,
   markDurablePaymentProcessed,
+  recordPaymentFailure,
   releaseDurablePaymentLock,
   savePendingOrder,
 } from "../../src/lib/order-store.js";
@@ -156,10 +157,25 @@ test("Redis REST order store handles distributed locks, duplicates, and order pe
 
     const order = {
       id: "ord_order_redis_1",
+      orderNumber: "ORD-REDIS1",
       razorpayOrderId: "order_redis_1",
       razorpayPaymentId: "pay_redis_1",
       status: "paid",
     };
+
+    await savePendingOrder({
+      razorpayOrderId: "order_redis_fail",
+      amountInPaise: 100000,
+      currencyCode: "INR",
+    });
+    await recordPaymentFailure({
+      razorpayOrderId: "order_redis_fail",
+      razorpayPaymentId: "pay_redis_fail_1",
+      reason: "Bank declined",
+    });
+    const failedPending = await getPendingOrder("order_redis_fail");
+    assert.equal(failedPending?.lastFailedPaymentId, "pay_redis_fail_1");
+    assert.equal(failedPending?.lastFailureReason, "Bank declined");
 
     await markDurablePaymentProcessed({
       orderId: "order_redis_1",
@@ -177,6 +193,7 @@ test("Redis REST order store handles distributed locks, duplicates, and order pe
       { ok: false, reason: "duplicate" }
     );
     assert.deepEqual(await getVerifiedOrder("ord_order_redis_1"), order);
+    assert.deepEqual(await getVerifiedOrder("ORD-REDIS1"), order);
   } finally {
     globalThis.fetch = prevFetch;
     if (prevUrl === undefined) delete process.env.UPSTASH_REDIS_REST_URL;
@@ -237,6 +254,31 @@ test("file-backed store recovers cleanly from corrupt JSON and Redis store fails
     else process.env.UPSTASH_REDIS_REST_URL = prevUrl;
     if (prevToken === undefined) delete process.env.UPSTASH_REDIS_REST_TOKEN;
     else process.env.UPSTASH_REDIS_REST_TOKEN = prevToken;
+    delete globalThis.__shopVerifiedRazorpayStore;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("file-backed store does not commit in-memory state when atomic disk write fails", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "shop-rollback-test-"));
+  const prevPath = process.env.RAZORPAY_STORE_PATH;
+
+  try {
+    // Point RAZORPAY_STORE_PATH to an existing directory so rename() fails with EISDIR/ENOTEMPTY
+    process.env.RAZORPAY_STORE_PATH = tmpDir;
+    delete globalThis.__shopVerifiedRazorpayStore;
+
+    await assert.rejects(() =>
+      savePendingOrder({
+        razorpayOrderId: "order_disk_fail",
+        amountInPaise: 1000,
+      })
+    );
+
+    assert.equal(await getPendingOrder("order_disk_fail"), null);
+  } finally {
+    if (prevPath === undefined) delete process.env.RAZORPAY_STORE_PATH;
+    else process.env.RAZORPAY_STORE_PATH = prevPath;
     delete globalThis.__shopVerifiedRazorpayStore;
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

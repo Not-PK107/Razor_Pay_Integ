@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
+import { enforceRateLimit } from "../../src/lib/rate-limit.js";
 import {
   buildUpdatedReceiptCookieValue,
   createOrderIntegrityToken,
@@ -10,6 +11,8 @@ import {
   handleRazorpayRouteError,
   hasValidReceiptCookieAccess,
   parseJsonObjectBody,
+  readBoundedTextBody,
+  validateCheckoutOrderPayload,
   verifyOrderIntegrityToken,
   verifyRazorpaySignature,
   verifyRazorpayWebhookSignature,
@@ -402,4 +405,70 @@ test("webhook signature verification and receipt access cookies validate inputs,
       assert.equal(hasValidReceiptCookieAccess("not-json", "ord_order_12"), false);
     }
   );
+});
+
+test("readBoundedTextBody, parseJsonObjectBody size caps, validateCheckoutOrderPayload, and enforceRateLimit guard inputs", async () => {
+  const bigBodyReq = new Request("http://localhost:3000/api/test", {
+    method: "POST",
+    body: JSON.stringify({ data: "x".repeat(200) }),
+  });
+  const bigRes = await parseJsonObjectBody(bigBodyReq, { maxBytes: 64 });
+  assert.equal(bigRes.ok, false);
+  assert.equal(bigRes.response.status, 413);
+
+  const bigHeaderReq = new Request("http://localhost:3000/api/test", {
+    method: "POST",
+    headers: { "content-length": "999999" },
+    body: "ok",
+  });
+  const bigHeaderRes = await readBoundedTextBody(bigHeaderReq, 1024);
+  assert.equal(bigHeaderRes.ok, false);
+  assert.equal(bigHeaderRes.response.status, 413);
+
+  const validCheckout = validateCheckoutOrderPayload({
+    customer: SAMPLE_CUSTOMER,
+    items: [{ variantId: "var_deskmat_medium", quantity: 1 }],
+  });
+  assert.equal(validCheckout.ok, true);
+  assert.equal(validCheckout.cartCalc.totalAmount, 2199);
+
+  const invalidCheckout = validateCheckoutOrderPayload({
+    customer: SAMPLE_CUSTOMER,
+    items: [],
+  });
+  assert.equal(invalidCheckout.ok, false);
+  assert.equal(invalidCheckout.response.status, 400);
+
+  delete globalThis.__shopApiRateLimitStore;
+  const rlReq = new Request("http://localhost:3000/api/test", {
+    headers: { "x-forwarded-for": "203.0.113.10" },
+  });
+  assert.equal(
+    enforceRateLimit(rlReq, {
+      keyPrefix: "test-rl",
+      limit: 2,
+      windowMs: 60000,
+      enforceInTests: true,
+    }).ok,
+    true
+  );
+  assert.equal(
+    enforceRateLimit(rlReq, {
+      keyPrefix: "test-rl",
+      limit: 2,
+      windowMs: 60000,
+      enforceInTests: true,
+    }).ok,
+    true
+  );
+  const blocked = enforceRateLimit(rlReq, {
+    keyPrefix: "test-rl",
+    limit: 2,
+    windowMs: 60000,
+    enforceInTests: true,
+  });
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.response.status, 429);
+  assert.ok(Number(blocked.response.headers.get("Retry-After")) >= 1);
+  delete globalThis.__shopApiRateLimitStore;
 });

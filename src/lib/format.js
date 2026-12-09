@@ -1,3 +1,5 @@
+import { STORE_CURRENCY } from "@/lib/catalog";
+
 const formatterCache = new Map();
 
 function getCurrencyFormatter(locale, currencyCode, maximumFractionDigits) {
@@ -27,8 +29,8 @@ export function formatMoney(money) {
     return "";
   }
 
-  const currencyCode = money.currencyCode || "INR";
-  const locale = currencyCode === "INR" ? "en-IN" : "en-US";
+  const currencyCode = money.currencyCode || STORE_CURRENCY;
+  const locale = currencyCode === STORE_CURRENCY ? "en-IN" : "en-US";
   const maximumFractionDigits = Number.isInteger(numericAmount) ? 0 : 2;
 
   try {

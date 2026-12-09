@@ -11,6 +11,7 @@ const MAX_STORED_ORDERS = 2000;
 const IN_FLIGHT_LOCK_TTL_MS = 120 * 1000; // 2 minutes
 const PENDING_ORDER_TTL_SEC = 24 * 60 * 60; // 24 hours
 const PROCESSED_RECORD_TTL_SEC = 90 * 24 * 60 * 60; // 90 days
+const REDIS_TIMEOUT_MS = 8000;
 
 function getProcessedStore() {
   const existing = globalThis[PROCESSED_STORE_KEY];
@@ -115,15 +116,31 @@ async function runRedisPipeline(commands) {
     throw new Error("Redis REST configuration is missing.");
   }
 
-  const response = await fetch(`${config.url}/pipeline`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${config.token}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(commands),
-    cache: "no-store",
-  });
+  let response;
+  try {
+    response = await fetch(`${config.url}/pipeline`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${config.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(commands),
+      cache: "no-store",
+      signal:
+        typeof AbortSignal !== "undefined" &&
+        typeof AbortSignal.timeout === "function"
+          ? AbortSignal.timeout(REDIS_TIMEOUT_MS)
+          : undefined,
+    });
+  } catch (error) {
+    const err = new Error(
+      error?.name === "TimeoutError"
+        ? "Distributed store request timed out."
+        : "Distributed store request failed."
+    );
+    err.statusCode = 503;
+    throw err;
+  }
 
   if (!response.ok) {
     const err = new Error(
@@ -277,12 +294,42 @@ async function writeFileStoreAtomically(store) {
   }
 }
 
+function createStagedStore(store) {
+  return {
+    paymentIds: new Map(store.paymentIds),
+    orderIds: new Map(store.orderIds),
+    inFlightOrders: store.inFlightOrders,
+    inFlightPayments: store.inFlightPayments,
+    pendingOrders: new Map(store.pendingOrders),
+    verifiedOrders: new Map(store.verifiedOrders),
+    orderByRazorpayId: new Map(store.orderByRazorpayId),
+    orderByNumber: new Map(store.orderByNumber),
+    hydratedFromDisk: store.hydratedFromDisk,
+    diskMtimeMs: store.diskMtimeMs,
+    resolvedFilePath: store.resolvedFilePath,
+  };
+}
+
+function commitStagedStore(target, staged) {
+  target.paymentIds = staged.paymentIds;
+  target.orderIds = staged.orderIds;
+  target.pendingOrders = staged.pendingOrders;
+  target.verifiedOrders = staged.verifiedOrders;
+  target.orderByRazorpayId = staged.orderByRazorpayId;
+  target.orderByNumber = staged.orderByNumber;
+  target.hydratedFromDisk = staged.hydratedFromDisk;
+  target.diskMtimeMs = staged.diskMtimeMs;
+  target.resolvedFilePath = staged.resolvedFilePath;
+}
+
 function enqueueFileMutation(fn) {
   const store = getProcessedStore();
   const run = store.fileQueue.then(async () => {
     hydrateFileStoreSync(store);
-    const result = await fn(store);
-    await writeFileStoreAtomically(store);
+    const staged = createStagedStore(store);
+    const result = await fn(staged);
+    await writeFileStoreAtomically(staged);
+    commitStagedStore(store, staged);
     return result;
   });
   store.fileQueue = run.catch(() => {});
@@ -428,13 +475,13 @@ export async function markDurablePaymentProcessed({
   const backend = getStoreBackendName();
   const now = Date.now();
 
-  const applyProcessed = (targetStore) => {
+  const applyProcessed = (targetStore, { releaseInFlight = true } = {}) => {
     if (orderId) {
-      targetStore.inFlightOrders.delete(orderId);
+      if (releaseInFlight) targetStore.inFlightOrders.delete(orderId);
       setBoundedEntry(targetStore.orderIds, orderId, now, MAX_PROCESSED_ENTRIES);
     }
     if (paymentId) {
-      targetStore.inFlightPayments.delete(paymentId);
+      if (releaseInFlight) targetStore.inFlightPayments.delete(paymentId);
       setBoundedEntry(
         targetStore.paymentIds,
         paymentId,
@@ -471,8 +518,10 @@ export async function markDurablePaymentProcessed({
 
   if (backend === "file") {
     await enqueueFileMutation((targetStore) => {
-      applyProcessed(targetStore);
+      applyProcessed(targetStore, { releaseInFlight: false });
     });
+    if (orderId) store.inFlightOrders.delete(orderId);
+    if (paymentId) store.inFlightPayments.delete(paymentId);
     return;
   }
 
@@ -518,6 +567,15 @@ export async function markDurablePaymentProcessed({
           String(PROCESSED_RECORD_TTL_SEC),
         ]);
         cmds.push(["DEL", `pending:order:${order.razorpayOrderId}`]);
+      }
+      if (order.orderNumber) {
+        cmds.push([
+          "SET",
+          `verified:order_number:${order.orderNumber}`,
+          serialized,
+          "EX",
+          String(PROCESSED_RECORD_TTL_SEC),
+        ]);
       }
     }
     if (cmds.length > 0) {
@@ -600,6 +658,7 @@ export async function getVerifiedOrder(orderIdentifier) {
     const keys = [
       ["GET", `verified:order:${orderIdentifier}`],
       ["GET", `verified:rzp_order:${orderIdentifier}`],
+      ["GET", `verified:order_number:${orderIdentifier}`],
     ];
     const results = await runRedisPipeline(keys);
     const raw = results.find(Boolean);

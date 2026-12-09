@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getVerifiedOrder } from "@/lib/order-store";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import {
   handleRazorpayRouteError,
   hasValidReceiptCookieAccess,
@@ -11,6 +12,13 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request) {
   try {
+    const rateCheck = enforceRateLimit(request, {
+      keyPrefix: "order-status",
+      limit: 60,
+      windowMs: 60 * 1000,
+    });
+    if (!rateCheck.ok) return rateCheck.response;
+
     const { searchParams } = new URL(request.url);
     const orderId = String(searchParams.get("orderId") || "").trim();
 
