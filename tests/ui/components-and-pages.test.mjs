@@ -20,6 +20,10 @@ import { CartProvider, useCart } from "../../src/components/cart/CartProvider.js
 import { CartDrawer } from "../../src/components/cart/CartDrawer.jsx";
 import { SiteHeader } from "../../src/components/layout/SiteHeader.jsx";
 import { SiteFooter } from "../../src/components/layout/SiteFooter.jsx";
+import {
+  ThemeToggle,
+  applyThemeToDocument,
+} from "../../src/components/layout/ThemeToggle.jsx";
 import { ProductCard } from "../../src/components/product/ProductCard.jsx";
 import { ProductDetailsClient } from "../../src/components/product/ProductDetailsClient.jsx";
 import { ProductGallery } from "../../src/components/product/ProductGallery.jsx";
@@ -218,7 +222,37 @@ test("useCart throws outside CartProvider and core storefront pages/layout compo
   const headerHtml = renderWithCart(React.createElement(SiteHeader, { shopName: "Shop" }));
   assert.match(headerHtml, /aria-label="Open navigation menu"/);
   assert.match(headerHtml, /aria-label="Open shopping bag \(0 items\)"/);
+  assert.match(headerHtml, /aria-label="Switch to light theme"/);
   assert.match(headerHtml, /All Products/);
+
+  const toggleHtml = renderToStaticMarkup(React.createElement(ThemeToggle));
+  assert.match(toggleHtml, /aria-pressed="true"/);
+
+  const prevDocument = globalThis.document;
+  try {
+    const classes = new Set(["dark"]);
+    globalThis.document = {
+      documentElement: {
+        style: { colorScheme: "dark" },
+        classList: {
+          toggle(name, force) {
+            if (force) classes.add(name);
+            else classes.delete(name);
+          },
+        },
+      },
+    };
+    applyThemeToDocument("light");
+    assert.equal(classes.has("dark"), false);
+    assert.equal(globalThis.document.documentElement.style.colorScheme, "light");
+
+    applyThemeToDocument("dark");
+    assert.equal(classes.has("dark"), true);
+    assert.equal(globalThis.document.documentElement.style.colorScheme, "dark");
+  } finally {
+    if (prevDocument === undefined) delete globalThis.document;
+    else globalThis.document = prevDocument;
+  }
 
   const footerHtml = renderToStaticMarkup(
     React.createElement(SiteFooter, { shopName: "Shop", shopDescription: "Test desc" })

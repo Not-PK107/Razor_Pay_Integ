@@ -6,6 +6,9 @@ export const STORAGE_KEYS = {
   PENDING_VERIFICATION: "shop_store_pending_verification_v1",
 };
 
+export const THEME_STORAGE_KEY = "shop_store_theme_v1";
+export const DEFAULT_THEME = "dark";
+
 export const DEFAULT_PREFERENCES = {
   preferredSort: "CREATED_AT",
 };

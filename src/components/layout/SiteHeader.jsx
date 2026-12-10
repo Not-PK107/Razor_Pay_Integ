@@ -29,6 +29,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
+import { ThemeToggle } from "@/components/layout/ThemeToggle";
 
 export function SiteHeader({ shopName = "Shop" }) {
   const pathname = usePathname();
@@ -209,7 +210,7 @@ export function SiteHeader({ shopName = "Shop" }) {
           })}
         </nav>
 
-        {/* Right: Search Dialog + Wishlist + Cart Trigger */}
+        {/* Right: Search Dialog + Theme Toggle + Wishlist + Cart Trigger */}
         <div className="flex items-center justify-end gap-2">
           <Dialog open={searchOpen} onOpenChange={setSearchOpen}>
             <DialogTrigger
@@ -247,6 +248,8 @@ export function SiteHeader({ shopName = "Shop" }) {
               </form>
             </DialogContent>
           </Dialog>
+
+          <ThemeToggle />
 
           <Link
             href="/wishlist"
