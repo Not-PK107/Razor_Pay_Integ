@@ -6,8 +6,6 @@ Modern Next.js 15 e-commerce storefront with dark-by-default theming, server-cal
 [![Release](https://img.shields.io/github/v/release/Not-PK107/Razor_Pay_Integ)](https://github.com/Not-PK107/Razor_Pay_Integ/releases/latest)
 [![shadcn/ui](https://img.shields.io/badge/shadcn%2Fui-base--sera-18181B?style=flat)](https://ui.shadcn.com/)
 
-**Live Demo:** [https://razor-pay-integ-mivcglej.onslate.in](https://razor-pay-integ-mivcglej.onslate.in)
-
 ## Highlights
 
 - **Storefront & Discovery:** Catalog filtering, keyword search, sorting, pagination, wishlist, slide-over bag (`CartDrawer`), and light/dark theme toggle (dark by default).
@@ -51,10 +49,3 @@ Catalyst Slate hosts Next.js SSR apps directly from your Git repository with aut
 3. **Configure Environment Variables:** Add `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` in your Slate app environment settings. Because Slate builds may run across stateless/ephemeral instances, configure `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` (or `KV_REST_API_*`) for durable idempotency locks and order receipts across requests.
 4. **Webhook URL:** Point your Razorpay Dashboard webhook to `https://<your-subdomain>.onslate.in/api/razorpay/webhook` for `payment.captured`, `order.paid`, and `payment.failed`.
 
-### Option B: Node.js / Vercel / Self-Hosted
-
-1. Connect the repo (or run on a Node.js `22+` server) with build command `npm run build` and start command `npm run start`.
-2. Set the server environment variables from `.env.example` (never commit `.env.local`).
-3. For multi-instance or production traffic, pair Redis REST (or a primary SQL/NoSQL database) with `src/lib/catalog.js` and `src/lib/order-store.js` instead of the local `.data/razorpay-store.json` file fallback.
-
-> See [CHANGELOG.md](./CHANGELOG.md) for release history.
